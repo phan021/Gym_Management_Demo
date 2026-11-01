@@ -1,4 +1,4 @@
-﻿use QuanLyPhongGym;
+use QuanLyPhongGym;
 go
 
 -- 3 function
@@ -10,7 +10,7 @@ go
 -- Chức năng:
 -- Nhận vào ngày sinh
 -- Trả về tuổi hiện tại của hội viên
-create function fn_TinhTuoi
+create or alter function fn_TinhTuoi
 (
     @NgaySinh date
 )
@@ -42,7 +42,7 @@ go
 -- Nhận vào ngày kết thúc
 -- Trả về số ngày còn lại của gói tập
 -- Nếu gói đã hết hạn thì trả về 0
-create function fn_SoNgayConLai
+create or alter function fn_SoNgayConLai
 (
     @NgayKetThuc date
 )
@@ -83,7 +83,7 @@ go
 -- Chức năng:
 -- Nhận vào mã hội viên
 -- Trả về tổng số tiền hội viên đã thanh toán
-create function fn_TongTienHoiVien
+create or alter function fn_TongTienHoiVien
 (
     @MaHV int
 )

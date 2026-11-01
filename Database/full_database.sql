@@ -1,19 +1,54 @@
-create database QuanLyPhongGym;
-go
+/*==============================================================
+  QUAN LY PHONG GYM - SCRIPT SQL SERVER HOAN CHINH
+  Bao gom: tao CSDL, DDL, du lieu mau, truy van, VIEW,
+  FUNCTION, STORED PROCEDURE, INDEX va TRANSACTION.
+  Ho tro chay lai nhieu lan (idempotent) ma khong bao loi.
+==============================================================*/
+IF DB_ID(N'QuanLyPhongGym') IS NULL
+    EXEC(N'CREATE DATABASE QuanLyPhongGym');
+GO
 
 use QuanLyPhongGym;
 go
-use QuanLyPhongGym;
+
+-- Xóa các đối tượng cũ (nếu có) theo đúng thứ tự khóa ngoại để chạy lại không bị lỗi
+drop procedure if exists sp_BaoCaoDoanhThuTheoThang;
+drop procedure if exists sp_DatLichPT;
+drop procedure if exists sp_CheckInHoiVien;
+drop procedure if exists sp_DangKyGoiTap;
+go
+
+drop function if exists fn_TongTienHoiVien;
+drop function if exists fn_SoNgayConLai;
+drop function if exists fn_TinhTuoi;
+go
+
+drop view if exists vw_ThongKe_GoiTap;
+drop view if exists vw_LichPT_ChiTiet;
+drop view if exists vw_ThanhToan_HoiVien;
+drop view if exists vw_HoiVien_GoiTap;
+go
+
+drop table if exists LichPT;
+drop table if exists CheckIn;
+drop table if exists ThanhToan;
+drop table if exists DangKy;
+drop table if exists PT;
+drop table if exists GoiTap;
+drop table if exists HoiVien;
+drop table if exists TaiKhoan;
 go
 
 -- Tạo Bảng
 -- 1. BẢNG TÀI KHOẢN
 create table TaiKhoan (
-    MaTK int identity(1,1) primary key,
-    TenDangNhap varchar(50) not null unique,
+    MaTK int identity(1,1) not null,
+    TenDangNhap varchar(50) not null,
     MatKhau varchar(255) not null,
-    VaiTro varchar(20) not null default 'HOIVIEN',
-    TrangThai bit not null default 1,
+    VaiTro varchar(20) not null constraint DF_TaiKhoan_VaiTro default 'HOIVIEN',
+    TrangThai bit not null constraint DF_TaiKhoan_TrangThai default 1,
+    constraint UQ_TaiKhoan_TenDangNhap unique (TenDangNhap),
+    constraint PK_TaiKhoan primary key (MaTK),
     constraint CK_TaiKhoan_VaiTro
         check (VaiTro in ('ADMIN', 'NHANVIEN', 'HOIVIEN'))
 );
@@ -21,15 +56,19 @@ go
 
 -- 2. BẢNG HỘI VIÊN
 create table HoiVien (
-    MaHV int identity(1,1) primary key,
+    MaHV int identity(1,1) not null,
     HoTen nvarchar(100) not null,
     NgaySinh date,
     GioiTinh nvarchar(10),
-    SoDienThoai varchar(15) not null unique,
-    Email varchar(100) unique,
+    SoDienThoai varchar(15) not null,
+    Email varchar(100) null,
     DiaChi nvarchar(255),
-    NgayThamGia date not null default getdate(),
-    MaTK int unique,
+    NgayThamGia date not null constraint DF_HoiVien_NgayThamGia default getdate(),
+    MaTK int null,
+    constraint PK_HoiVien primary key (MaHV),
+    constraint UQ_HoiVien_SoDienThoai unique (SoDienThoai),
+    constraint UQ_HoiVien_Email unique (Email),
+    constraint UQ_HoiVien_MaTK unique (MaTK),
     constraint CK_HoiVien_GioiTinh
         check (GioiTinh in (N'Nam', N'Nữ', N'Khác')),
     constraint FK_HoiVien_TaiKhoan
@@ -39,12 +78,14 @@ go
 
 -- 3. BẢNG GÓI TẬP
 create table GoiTap (
-    MaGoi int identity(1,1) primary key,
-    TenGoi nvarchar(100) not null unique,
+    MaGoi int identity(1,1) not null,
+    TenGoi nvarchar(100) not null,
     ThoiHanThang int not null,
     Gia decimal(18,2) not null,
     MoTa nvarchar(500),
-    TrangThai bit not null default 1,
+    TrangThai bit not null constraint DF_GoiTap_TrangThai default 1,
+    constraint UQ_GoiTap_TenGoi unique (TenGoi),
+    constraint PK_GoiTap primary key (MaGoi),
     constraint CK_GoiTap_ThoiHan
         check (ThoiHanThang > 0),
     constraint CK_GoiTap_Gia
@@ -52,16 +93,19 @@ create table GoiTap (
 );
 go
 
--- 4. BẢNG PT=
+-- 4. BẢNG PT
 create table PT (
-    MaPT int identity(1,1) primary key,
+    MaPT int identity(1,1) not null,
     HoTen nvarchar(100) not null,
-    SoDienThoai varchar(15) not null unique,
-    Email varchar(100) unique,
+    SoDienThoai varchar(15) not null,
+    Email varchar(100) null,
     ChuyenMon nvarchar(100) not null,
-    KinhNghiem int not null default 0,
+    KinhNghiem int not null constraint DF_PT_KinhNghiem default 0,
     Luong decimal(18,2),
-    TrangThai bit not null default 1,
+    TrangThai bit not null constraint DF_PT_TrangThai default 1,
+    constraint PK_PT primary key (MaPT),
+    constraint UQ_PT_SoDienThoai unique (SoDienThoai),
+    constraint UQ_PT_Email unique (Email),
     constraint CK_PT_KinhNghiem
         check (KinhNghiem >= 0),
     constraint CK_PT_Luong
@@ -71,13 +115,14 @@ go
 
 -- 5. BẢNG ĐĂNG KÝ GÓI TẬP
 create table DangKy (
-    MaDK int identity(1,1) primary key,
+    MaDK int identity(1,1) not null,
     MaHV int not null,
     MaGoi int not null,
-    NgayDangKy date not null default getdate(),
+    NgayDangKy date not null constraint DF_DangKy_NgayDangKy default getdate(),
     NgayBatDau date not null,
     NgayKetThuc date not null,
-    TrangThai nvarchar(20) not null default N'Đang hoạt động',
+    TrangThai nvarchar(20) not null constraint DF_DangKy_TrangThai default N'Đang hoạt động',
+    constraint PK_DangKy primary key (MaDK),
     constraint FK_DangKy_HoiVien
         foreign key (MaHV) references HoiVien(MaHV),
     constraint FK_DangKy_GoiTap
@@ -95,12 +140,13 @@ go
 
 -- 6. BẢNG THANH TOÁN
 create table ThanhToan (
-    MaTT int identity(1,1) primary key,
+    MaTT int identity(1,1) not null,
     MaDK int not null,
     SoTien decimal(18,2) not null,
-    NgayThanhToan datetime not null default getdate(),
+    NgayThanhToan datetime not null constraint DF_ThanhToan_NgayThanhToan default getdate(),
     PhuongThuc nvarchar(30) not null,
-    TrangThai nvarchar(30) not null default N'Đã thanh toán',
+    TrangThai nvarchar(30) not null constraint DF_ThanhToan_TrangThai default N'Đã thanh toán',
+    constraint PK_ThanhToan primary key (MaTT),
     constraint FK_ThanhToan_DangKy
         foreign key (MaDK) references DangKy(MaDK),
     constraint CK_ThanhToan_SoTien
@@ -122,10 +168,11 @@ go
 
 -- 7. BẢNG CHECK-IN
 create table CheckIn (
-    MaCheckIn int identity(1,1) primary key,
+    MaCheckIn int identity(1,1) not null,
     MaHV int not null,
-    ThoiGianVao datetime not null default getdate(),
+    ThoiGianVao datetime not null constraint DF_CheckIn_ThoiGianVao default getdate(),
     ThoiGianRa datetime,
+    constraint PK_CheckIn primary key (MaCheckIn),
     constraint FK_CheckIn_HoiVien
         foreign key (MaHV) references HoiVien(MaHV),
     constraint CK_CheckIn_ThoiGian
@@ -138,13 +185,14 @@ go
 
 -- 8. BẢNG LỊCH PT
 create table LichPT (
-    MaLich int identity(1,1) primary key,
+    MaLich int identity(1,1) not null,
     MaHV int not null,
     MaPT int not null,
     NgayTap date not null,
     GioBatDau time not null,
     GioKetThuc time not null,
-    TrangThai nvarchar(30) not null default N'Đã đặt',
+    TrangThai nvarchar(30) not null constraint DF_LichPT_TrangThai default N'Đã đặt',
+    constraint PK_LichPT primary key (MaLich),
     constraint FK_LichPT_HoiVien
         foreign key (MaHV) references HoiVien(MaHV),
     constraint FK_LichPT_PT
@@ -160,8 +208,6 @@ create table LichPT (
     constraint UQ_LichPT_PT
         unique (MaPT, NgayTap, GioBatDau)
 );
-go
-use QuanLyPhongGym;
 go
 
 -- Tạo dữ liệu mẫu
@@ -385,7 +431,6 @@ values
 (1, 6, '2026-10-05', '08:00', '09:00', N'Hoàn thành'),
 (4, 1, '2026-10-05', '09:00', '10:00', N'Hoàn thành'),
 (7, 2, '2026-10-05', '10:00', '11:00', N'Hoàn thành'),
-
 (10, 3, '2026-10-06', '08:00', '09:00', N'Hoàn thành'),
 (12, 4, '2026-10-06', '09:00', '10:00', N'Hoàn thành'),
 (14, 5, '2026-10-06', '10:00', '11:00', N'Hoàn thành'),
@@ -404,9 +449,7 @@ values
 (17, 6, '2026-10-22', '09:00', '10:00', N'Đã hủy');
 go
 
-
 -- KIỂM TRA DỮ LIỆU
-
 select * from TaiKhoan;
 select * from HoiVien;
 select * from GoiTap;
@@ -416,19 +459,134 @@ select * from ThanhToan;
 select * from CheckIn;
 select * from LichPT;
 go
-use QuanLyPhongGym;
-go
 
--- 4 VIEW
+/*==============================================================
+  5. TRUY VẤN BÁO CÁO VÀ NGHIỆP VỤ (16 truy vấn)
+  Chạy từng truy vấn hoặc chạy toàn bộ để xem kết quả.
+==============================================================*/
+
+-- TRUY VẤN 1: SELECT * - xem toàn bộ hội viên
+SELECT * FROM HoiVien;
+GO
+
+-- TRUY VẤN 2: INNER JOIN - hội viên và gói tập đã đăng ký
+SELECT hv.MaHV, hv.HoTen, gt.TenGoi, gt.Gia,
+       dk.NgayBatDau, dk.NgayKetThuc, dk.TrangThai
+FROM HoiVien AS hv
+INNER JOIN DangKy AS dk ON dk.MaHV = hv.MaHV
+INNER JOIN GoiTap AS gt ON gt.MaGoi = dk.MaGoi
+ORDER BY hv.MaHV;
+GO
+
+-- TRUY VẤN 3: LEFT JOIN - tất cả hội viên, kể cả chưa đăng ký
+SELECT hv.MaHV, hv.HoTen, dk.MaDK, gt.TenGoi, dk.NgayBatDau, dk.NgayKetThuc, dk.TrangThai
+FROM HoiVien AS hv
+LEFT JOIN DangKy AS dk ON dk.MaHV = hv.MaHV
+LEFT JOIN GoiTap AS gt ON dk.MaGoi = gt.MaGoi
+ORDER BY hv.MaHV;
+GO
+
+-- TRUY VẤN 4: RIGHT JOIN - tất cả gói tập, kể cả chưa có đăng ký
+SELECT gt.MaGoi, gt.TenGoi, gt.Gia, dk.MaDK, dk.MaHV, hv.HoTen, dk.NgayDangKy
+FROM DangKy AS dk
+RIGHT JOIN GoiTap AS gt ON gt.MaGoi = dk.MaGoi
+LEFT JOIN HoiVien AS hv ON dk.MaHV = hv.MaHV
+ORDER BY gt.MaGoi;
+GO
+
+-- TRUY VẤN 5: FULL OUTER JOIN - ghép PT với lịch, giữ cả hai phía
+SELECT pt.MaPT, pt.HoTen AS TenPT, l.MaLich, l.NgayTap,
+       l.GioBatDau, l.GioKetThuc, l.TrangThai
+FROM PT AS pt
+FULL OUTER JOIN LichPT AS l ON l.MaPT = pt.MaPT;
+GO
+
+-- TRUY VẤN 6: GROUP BY + HAVING - gói có từ 2 lượt đăng ký
+SELECT gt.MaGoi, gt.TenGoi, COUNT(dk.MaDK) AS SoLuotDangKy
+FROM GoiTap AS gt
+INNER JOIN DangKy AS dk ON dk.MaGoi = gt.MaGoi
+GROUP BY gt.MaGoi, gt.TenGoi
+HAVING COUNT(dk.MaDK) >= 2
+ORDER BY SoLuotDangKy DESC;
+GO
+
+-- TRUY VẤN 7: Scalar Subquery - gói có giá cao hơn giá trung bình
+SELECT MaGoi, TenGoi, ThoiHanThang, Gia
+FROM GoiTap
+WHERE Gia > (SELECT AVG(Gia) FROM GoiTap)
+ORDER BY Gia DESC;
+GO
+
+-- TRUY VẤN 8: Table Subquery (Derived Table) - số lần đăng ký theo hội viên
+SELECT hv.MaHV, hv.HoTen, ISNULL(ds.SoLanDangKy, 0) AS SoLanDangKy
+FROM HoiVien AS hv
+LEFT JOIN (
+    SELECT MaHV, COUNT(*) AS SoLanDangKy
+    FROM DangKy
+    GROUP BY MaHV
+) AS ds ON ds.MaHV = hv.MaHV;
+GO
+
+-- TRUY VẤN 9: UNION - hội viên từng check-in hoặc có lịch PT
+SELECT MaHV FROM CheckIn
+UNION
+SELECT MaHV FROM LichPT;
+GO
+
+-- TRUY VẤN 10: INTERSECT - hội viên vừa check-in vừa có lịch PT
+SELECT MaHV FROM CheckIn
+INTERSECT
+SELECT MaHV FROM LichPT;
+GO
+
+-- TRUY VẤN 11: EXCEPT - hội viên đã đăng ký nhưng chưa check-in
+SELECT MaHV FROM DangKy
+EXCEPT
+SELECT MaHV FROM CheckIn;
+GO
+
+-- TRUY VẤN 12: LIKE - tìm hội viên có họ tên chứa 'Nguyễn'
+SELECT * FROM HoiVien WHERE HoTen LIKE N'%Nguyễn%';
+GO
+
+-- TRUY VẤN 13: BETWEEN - các đăng ký trong năm 2026
+SELECT MaDK, MaHV, MaGoi, NgayDangKy, TrangThai
+FROM DangKy
+WHERE NgayDangKy BETWEEN '2026-01-01' AND '2026-12-31';
+GO
+
+-- TRUY VẤN 14: TOP - 5 giao dịch có số tiền cao nhất
+SELECT TOP (5) MaTT, MaDK, SoTien, NgayThanhToan
+FROM ThanhToan
+ORDER BY SoTien DESC;
+GO
+
+-- TRUY VẤN 15: TOP PERCENT - 50% gói tập có giá cao nhất
+SELECT TOP (50) PERCENT MaGoi, TenGoi, Gia
+FROM GoiTap
+ORDER BY Gia DESC;
+GO
+
+-- TRUY VẤN 16: GROUP BY + SUM - thống kê doanh thu theo tháng
+SELECT
+    YEAR(NgayThanhToan) AS Nam,
+    MONTH(NgayThanhToan) AS Thang,
+    COUNT(*) AS SoGiaoDich,
+    SUM(SoTien) AS TongDoanhThu
+FROM ThanhToan
+WHERE TrangThai = N'Đã thanh toán'
+GROUP BY YEAR(NgayThanhToan), MONTH(NgayThanhToan)
+ORDER BY Nam, Thang;
+GO
+
+-- 6. VIEW
 -- 1. vw_HoiVien_GoiTap
 -- 2. vw_ThanhToan_HoiVien
 -- 3. vw_LichPT_ChiTiet 
 -- 4. vw_ThongKe_GoiTap
 
 -- VIEW 1: THÔNG TIN HỘI VIÊN VÀ GÓI TẬP
--- Mục đích:
--- Hiển thị hội viên cùng gói tập đã đăng ký
-create view vw_HoiVien_GoiTap
+create or alter view vw_HoiVien_GoiTap
 as
 select
     hv.MaHV,
@@ -451,11 +609,8 @@ inner join GoiTap gt
     on dk.MaGoi = gt.MaGoi;
 go
 
-
 -- VIEW 2: THÔNG TIN THANH TOÁN CỦA HỘI VIÊN
--- Mục đích:
--- Dùng để xem lịch sử thanh toán và doanh thu
-create view vw_ThanhToan_HoiVien
+create or alter view vw_ThanhToan_HoiVien
 as
 select
     tt.MaTT,
@@ -475,11 +630,8 @@ inner join GoiTap gt
     on dk.MaGoi = gt.MaGoi;
 go
 
-
 -- VIEW 3: CHI TIẾT LỊCH TẬP VỚI PT
--- Mục đích:
--- Hiển thị hội viên tập với PT nào, ngày giờ nào
-create view vw_LichPT_ChiTiet
+create or alter view vw_LichPT_ChiTiet
 as
 select
     l.MaLich,
@@ -499,11 +651,8 @@ inner join PT pt
     on l.MaPT = pt.MaPT;
 go
 
-
 -- VIEW 4: THỐNG KÊ SỐ LƯỢT ĐĂNG KÝ THEO GÓI TẬP
--- Mục đích:
--- Xem gói tập nào được đăng ký nhiều nhất
-create view vw_ThongKe_GoiTap
+create or alter view vw_ThongKe_GoiTap
 as
 select
     gt.MaGoi,
@@ -521,7 +670,6 @@ group by
     gt.Gia;
 go
 
-
 -- KIỂM TRA CÁC VIEW
 select * from vw_HoiVien_GoiTap;
 go
@@ -534,19 +682,14 @@ go
 
 select * from vw_ThongKe_GoiTap;
 go
-use QuanLyPhongGym;
-go
 
--- 3 function
--- 1.fn_TinhTuoi
--- 2.fn_SoNgayConLai
--- 3.fn_TongTienHoiVien
+-- 7. FUNCTION (3 function)
+-- 1. fn_TinhTuoi
+-- 2. fn_SoNgayConLai
+-- 3. fn_TongTienHoiVien
 
 -- FUNCTION 1: TÍNH TUỔI HỘI VIÊN
--- Chức năng:
--- Nhận vào ngày sinh
--- Trả về tuổi hiện tại của hội viên
-create function fn_TinhTuoi
+create or alter function fn_TinhTuoi
 (
     @NgaySinh date
 )
@@ -572,13 +715,8 @@ select
 from HoiVien;
 go
 
-
 -- FUNCTION 2: TÍNH SỐ NGÀY CÒN LẠI CỦA GÓI TẬP
--- Chức năng:
--- Nhận vào ngày kết thúc
--- Trả về số ngày còn lại của gói tập
--- Nếu gói đã hết hạn thì trả về 0
-create function fn_SoNgayConLai
+create or alter function fn_SoNgayConLai
 (
     @NgayKetThuc date
 )
@@ -614,12 +752,8 @@ inner join GoiTap gt
     on dk.MaGoi = gt.MaGoi;
 go
 
-
 -- FUNCTION 3: TÍNH TỔNG TIỀN HỘI VIÊN ĐÃ THANH TOÁN
--- Chức năng:
--- Nhận vào mã hội viên
--- Trả về tổng số tiền hội viên đã thanh toán
-create function fn_TongTienHoiVien
+create or alter function fn_TongTienHoiVien
 (
     @MaHV int
 )
@@ -646,24 +780,15 @@ select
     dbo.fn_TongTienHoiVien(MaHV) as TongTienDaThanhToan
 from HoiVien;
 go
-use QuanLyPhongGym;
-go
 
-
--- 4 procedure
+-- 8. STORED PROCEDURE (4 procedure)
 -- sp_DangKyGoiTap
 -- sp_CheckInHoiVien
 -- sp_DatLichPT
 -- sp_BaoCaoDoanhThuTheoThang
 
-
 -- PROCEDURE 1: ĐĂNG KÝ GÓI TẬP CHO HỘI VIÊN
--- Chức năng:
--- Kiểm tra hội viên có tồn tại
--- Kiểm tra gói tập có tồn tại và đang hoạt động
--- Tự tính ngày kết thúc theo thời hạn gói
--- Thêm đăng ký mới
-create procedure sp_DangKyGoiTap
+create or alter procedure sp_DangKyGoiTap
     @MaHV int,
     @MaGoi int,
     @NgayBatDau date
@@ -729,14 +854,8 @@ begin
 end;
 go
 
-
 -- PROCEDURE 2: CHECK-IN HỘI VIÊN
--- Chức năng:
--- Kiểm tra hội viên tồn tại
--- Kiểm tra hội viên có gói còn hiệu lực
--- Kiểm tra hội viên chưa check-out
--- Sau đó mới cho check-in
-create procedure sp_CheckInHoiVien
+create or alter procedure sp_CheckInHoiVien
     @MaHV int
 as
 begin
@@ -798,15 +917,8 @@ begin
 end;
 go
 
-
 -- PROCEDURE 3: ĐẶT LỊCH VỚI PT
--- Chức năng:
--- Kiểm tra hội viên
--- Kiểm tra PT
--- Kiểm tra thời gian
--- Kiểm tra PT có bị trùng lịch hay không
--- Kiểm tra hội viên có bị trùng lịch hay không
-create procedure sp_DatLichPT
+create or alter procedure sp_DatLichPT
     @MaHV int,
     @MaPT int,
     @NgayTap date,
@@ -910,13 +1022,8 @@ begin
 end;
 go
 
-
 -- PROCEDURE 4: BÁO CÁO DOANH THU THEO THÁNG
--- Chức năng:
--- Nhận tháng và năm
--- Tính số giao dịch và tổng doanh thu
--- Chỉ tính giao dịch đã thanh toán
-create procedure sp_BaoCaoDoanhThuTheoThang
+create or alter procedure sp_BaoCaoDoanhThuTheoThang
     @Thang int,
     @Nam int
 as
@@ -940,7 +1047,6 @@ begin
 end;
 go
 
-
 -- KIỂM TRA PROCEDURE
 -- 1. Thử đăng ký gói tập
 -- exec sp_DangKyGoiTap
@@ -949,7 +1055,6 @@ go
 --     @NgayBatDau = '2027-01-10';
 
 -- 2. Thử check-in
--- Lưu ý: chạy câu này sẽ thêm dữ liệu thật vào CheckIn
 -- exec sp_CheckInHoiVien
 --     @MaHV = 1;
 
@@ -966,74 +1071,44 @@ exec sp_BaoCaoDoanhThuTheoThang
     @Thang = 3,
     @Nam = 2026;
 go
-use QuanLyPhongGym;
-go
--- Có 6 INDEX
+
+-- 9. INDEX (6 INDEX)
 
 -- INDEX 1: ĐĂNG KÝ THEO HỘI VIÊN
--- Mục đích:
--- Tăng tốc tìm các gói tập mà một hội viên đã đăng ký
--- Sử dụng trong:
--- JOIN HoiVien -> DangKy
--- sp_CheckInHoiVien
--- fn_TongTienHoiVien
+drop index if exists IX_DangKy_MaHV on DangKy;
 create index IX_DangKy_MaHV
 on DangKy(MaHV);
 go
 
-
 -- INDEX 2: ĐĂNG KÝ THEO GÓI TẬP
--- Mục đích:
--- Tăng tốc tìm các hội viên đăng ký một gói
--- Hỗ trợ thống kê số lượt đăng ký theo gói
--- Sử dụng trong:
--- GROUP BY gói tập
--- vw_ThongKe_GoiTap
+drop index if exists IX_DangKy_MaGoi on DangKy;
 create index IX_DangKy_MaGoi
 on DangKy(MaGoi);
 go
 
-
 -- INDEX 3: THANH TOÁN THEO NGÀY
--- Mục đích:
--- Tăng tốc tìm kiếm và thống kê thanh toán theo thời gian
--- Sử dụng trong:
--- Báo cáo doanh thu
--- Tìm giao dịch theo ngày
+drop index if exists IX_ThanhToan_NgayThanhToan on ThanhToan;
 create index IX_ThanhToan_NgayThanhToan
 on ThanhToan(NgayThanhToan);
 go
 
-
 -- INDEX 4: THANH TOÁN THEO ĐĂNG KÝ
--- Mục đích:
--- Tăng tốc JOIN giữa ThanhToan và DangKy
--- Quan hệ:
--- DangKy.MaDK -> ThanhToan.MaDK
+drop index if exists IX_ThanhToan_MaDK on ThanhToan;
 create index IX_ThanhToan_MaDK
 on ThanhToan(MaDK);
 go
 
-
 -- INDEX 5: CHECK-IN THEO HỘI VIÊN VÀ THỜI GIAN
--- Mục đích:
--- Tăng tốc tìm lịch sử check-in của một hội viên
--- Ví dụ:
--- xem hội viên đã đến phòng Gym bao nhiêu lần
+drop index if exists IX_CheckIn_MaHV_ThoiGianVao on CheckIn;
 create index IX_CheckIn_MaHV_ThoiGianVao
 on CheckIn(MaHV, ThoiGianVao);
 go
 
-
 -- INDEX 6: LỊCH PT THEO NGÀY
--- Mục đích:
--- Tăng tốc tìm lịch của PT theo ngày
--- Ví dụ:
--- xem PT có những lịch nào trong một ngày
+drop index if exists IX_LichPT_NgayTap_MaPT on LichPT;
 create index IX_LichPT_NgayTap_MaPT
 on LichPT(NgayTap, MaPT);
 go
-
 
 -- KIỂM TRA CÁC INDEX ĐÃ TẠO
 select
@@ -1045,4 +1120,14 @@ inner join sys.tables t
     on i.object_id = t.object_id
 where i.name is not null
 order by t.name, i.name;
+go
+
+-- 10. TRANSACTION (MINH HỌA GIAO DỊCH)
+-- DEMO ROLLBACK (An toàn khi chạy toàn bộ script vì dữ liệu được hoàn tác)
+begin transaction;
+select MaGoi, TenGoi, Gia as GiaTruocKhiTang from GoiTap where MaGoi = 1;
+update GoiTap set Gia = Gia + 100000 where MaGoi = 1;
+select MaGoi, TenGoi, Gia as GiaSauKhiUpdateTamThoi from GoiTap where MaGoi = 1;
+rollback transaction;
+select MaGoi, TenGoi, Gia as GiaSauKhiRollback from GoiTap where MaGoi = 1;
 go

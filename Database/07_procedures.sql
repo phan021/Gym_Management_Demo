@@ -1,4 +1,4 @@
-﻿use QuanLyPhongGym;
+use QuanLyPhongGym;
 go
 
 
@@ -13,9 +13,10 @@ go
 -- Chức năng:
 -- Kiểm tra hội viên có tồn tại
 -- Kiểm tra gói tập có tồn tại và đang hoạt động
+-- Tự động hủy các gói đang hoạt động trước đó của hội viên
 -- Tự tính ngày kết thúc theo thời hạn gói
 -- Thêm đăng ký mới
-create procedure sp_DangKyGoiTap
+create or alter procedure sp_DangKyGoiTap
     @MaHV int,
     @MaGoi int,
     @NgayBatDau date
@@ -49,6 +50,11 @@ begin
     select @ThoiHanThang = ThoiHanThang
     from GoiTap
     where MaGoi = @MaGoi;
+    -- Tự động hủy các gói đang hoạt động trước đó của hội viên này
+    update DangKy
+    set TrangThai = N'Đã hủy'
+    where MaHV = @MaHV and TrangThai = N'Đang hoạt động';
+
     -- Tính ngày kết thúc
     set @NgayKetThuc =
         dateadd(day, -1, dateadd(month, @ThoiHanThang, @NgayBatDau));
@@ -72,7 +78,7 @@ begin
 
     select
         scope_identity() as MaDKMoi,
-        N'Đăng ký gói tập thành công.' as ThongBao;
+        N'Đăng ký gói tập thành công. Gói tập cũ đã được tự động hủy.' as ThongBao;
 end;
 go
 
@@ -83,7 +89,7 @@ go
 -- Kiểm tra hội viên có gói còn hiệu lực
 -- Kiểm tra hội viên chưa check-out
 -- Sau đó mới cho check-in
-create procedure sp_CheckInHoiVien
+create or alter procedure sp_CheckInHoiVien
     @MaHV int
 as
 begin
@@ -153,7 +159,7 @@ go
 -- Kiểm tra thời gian
 -- Kiểm tra PT có bị trùng lịch hay không
 -- Kiểm tra hội viên có bị trùng lịch hay không
-create procedure sp_DatLichPT
+create or alter procedure sp_DatLichPT
     @MaHV int,
     @MaPT int,
     @NgayTap date,
@@ -263,7 +269,7 @@ go
 -- Nhận tháng và năm
 -- Tính số giao dịch và tổng doanh thu
 -- Chỉ tính giao dịch đã thanh toán
-create procedure sp_BaoCaoDoanhThuTheoThang
+create or alter procedure sp_BaoCaoDoanhThuTheoThang
     @Thang int,
     @Nam int
 as

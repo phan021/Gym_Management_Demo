@@ -1,4 +1,4 @@
-﻿use QuanLyPhongGym;
+use QuanLyPhongGym;
 go
 -- Có 6 INDEX
 
@@ -9,6 +9,7 @@ go
 -- JOIN HoiVien -> DangKy
 -- sp_CheckInHoiVien
 -- fn_TongTienHoiVien
+drop index if exists IX_DangKy_MaHV on DangKy;
 create index IX_DangKy_MaHV
 on DangKy(MaHV);
 go
@@ -21,6 +22,7 @@ go
 -- Sử dụng trong:
 -- GROUP BY gói tập
 -- vw_ThongKe_GoiTap
+drop index if exists IX_DangKy_MaGoi on DangKy;
 create index IX_DangKy_MaGoi
 on DangKy(MaGoi);
 go
@@ -32,6 +34,7 @@ go
 -- Sử dụng trong:
 -- Báo cáo doanh thu
 -- Tìm giao dịch theo ngày
+drop index if exists IX_ThanhToan_NgayThanhToan on ThanhToan;
 create index IX_ThanhToan_NgayThanhToan
 on ThanhToan(NgayThanhToan);
 go
@@ -42,6 +45,7 @@ go
 -- Tăng tốc JOIN giữa ThanhToan và DangKy
 -- Quan hệ:
 -- DangKy.MaDK -> ThanhToan.MaDK
+drop index if exists IX_ThanhToan_MaDK on ThanhToan;
 create index IX_ThanhToan_MaDK
 on ThanhToan(MaDK);
 go
@@ -52,6 +56,7 @@ go
 -- Tăng tốc tìm lịch sử check-in của một hội viên
 -- Ví dụ:
 -- xem hội viên đã đến phòng Gym bao nhiêu lần
+drop index if exists IX_CheckIn_MaHV_ThoiGianVao on CheckIn;
 create index IX_CheckIn_MaHV_ThoiGianVao
 on CheckIn(MaHV, ThoiGianVao);
 go
@@ -62,6 +67,7 @@ go
 -- Tăng tốc tìm lịch của PT theo ngày
 -- Ví dụ:
 -- xem PT có những lịch nào trong một ngày
+drop index if exists IX_LichPT_NgayTap_MaPT on LichPT;
 create index IX_LichPT_NgayTap_MaPT
 on LichPT(NgayTap, MaPT);
 go

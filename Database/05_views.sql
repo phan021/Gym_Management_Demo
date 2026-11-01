@@ -1,4 +1,4 @@
-﻿use QuanLyPhongGym;
+use QuanLyPhongGym;
 go
 
 -- 4 VIEW
@@ -10,7 +10,7 @@ go
 -- VIEW 1: THÔNG TIN HỘI VIÊN VÀ GÓI TẬP
 -- Mục đích:
 -- Hiển thị hội viên cùng gói tập đã đăng ký
-create view vw_HoiVien_GoiTap
+create or alter view vw_HoiVien_GoiTap
 as
 select
     hv.MaHV,
@@ -37,7 +37,7 @@ go
 -- VIEW 2: THÔNG TIN THANH TOÁN CỦA HỘI VIÊN
 -- Mục đích:
 -- Dùng để xem lịch sử thanh toán và doanh thu
-create view vw_ThanhToan_HoiVien
+create or alter view vw_ThanhToan_HoiVien
 as
 select
     tt.MaTT,
@@ -61,7 +61,7 @@ go
 -- VIEW 3: CHI TIẾT LỊCH TẬP VỚI PT
 -- Mục đích:
 -- Hiển thị hội viên tập với PT nào, ngày giờ nào
-create view vw_LichPT_ChiTiet
+create or alter view vw_LichPT_ChiTiet
 as
 select
     l.MaLich,
@@ -85,7 +85,7 @@ go
 -- VIEW 4: THỐNG KÊ SỐ LƯỢT ĐĂNG KÝ THEO GÓI TẬP
 -- Mục đích:
 -- Xem gói tập nào được đăng ký nhiều nhất
-create view vw_ThongKe_GoiTap
+create or alter view vw_ThongKe_GoiTap
 as
 select
     gt.MaGoi,

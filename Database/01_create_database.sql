@@ -1,5 +1,6 @@
-create database QuanLyPhongGym;
-go
+IF DB_ID(N'QuanLyPhongGym') IS NULL
+    EXEC(N'CREATE DATABASE QuanLyPhongGym');
+GO
 
-use QuanLyPhongGym;
-go
+USE QuanLyPhongGym;
+GO
