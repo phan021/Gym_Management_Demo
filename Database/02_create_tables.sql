@@ -57,13 +57,16 @@ create table HoiVien (
     MaTK int null,
     constraint PK_HoiVien primary key (MaHV),
     constraint UQ_HoiVien_SoDienThoai unique (SoDienThoai),
-    constraint UQ_HoiVien_Email unique (Email),
-    constraint UQ_HoiVien_MaTK unique (MaTK),
     constraint CK_HoiVien_GioiTinh
         check (GioiTinh in (N'Nam', N'Nữ', N'Khác')),
     constraint FK_HoiVien_TaiKhoan
         foreign key (MaTK) references TaiKhoan(MaTK)
 );
+go
+
+-- Filtered Unique Index cho các cột cho phép NULL (chuẩn SQL Server để cho phép nhiều bản ghi NULL)
+create unique index UQ_HoiVien_Email on HoiVien(Email) where Email is not null;
+create unique index UQ_HoiVien_MaTK on HoiVien(MaTK) where MaTK is not null;
 go
 
 -- 3. BẢNG GÓI TẬP
@@ -95,12 +98,14 @@ create table PT (
     TrangThai bit not null constraint DF_PT_TrangThai default 1,
     constraint PK_PT primary key (MaPT),
     constraint UQ_PT_SoDienThoai unique (SoDienThoai),
-    constraint UQ_PT_Email unique (Email),
     constraint CK_PT_KinhNghiem
         check (KinhNghiem >= 0),
     constraint CK_PT_Luong
         check (Luong is null or Luong >= 0)
 );
+go
+
+create unique index UQ_PT_Email on PT(Email) where Email is not null;
 go
 
 -- 5. BẢNG ĐĂNG KÝ GÓI TẬP
@@ -194,8 +199,12 @@ create table LichPT (
             N'Đã đặt',
             N'Hoàn thành',
             N'Đã hủy'
-        )),
-    constraint UQ_LichPT_PT
-        unique (MaPT, NgayTap, GioBatDau)
+        ))
 );
+go
+
+-- Chống trùng lịch dạy của PT nhưng vẫn cho phép đặt lại khung giờ đã hủy
+create unique index UQ_LichPT_PT
+    on LichPT(MaPT, NgayTap, GioBatDau)
+    where TrangThai <> N'Đã hủy';
 go

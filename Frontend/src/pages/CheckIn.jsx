@@ -14,7 +14,7 @@ import checkInService from '../services/checkInService';
 import hoiVienService from '../services/hoiVienService';
 import Table from '../components/Table';
 import Modal from '../components/Modal';
-import { formatDateTime } from '../utils/dateUtils';
+import { formatDateTime, toDateTimeLocalString } from '../utils/dateUtils';
 
 export const CheckIn = () => {
   const [checkIns, setCheckIns] = useState([]);
@@ -108,8 +108,8 @@ export const CheckIn = () => {
   const handleOpenEdit = (ci) => {
     setSelectedCI(ci);
     setEditFormData({
-      thoiGianVao: ci.ThoiGianVao ? ci.ThoiGianVao.slice(0, 19) : '',
-      thoiGianRa: ci.ThoiGianRa ? ci.ThoiGianRa.slice(0, 19) : ''
+      thoiGianVao: toDateTimeLocalString(ci.ThoiGianVao),
+      thoiGianRa: toDateTimeLocalString(ci.ThoiGianRa)
     });
     setIsEditOpen(true);
   };

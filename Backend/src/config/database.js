@@ -7,10 +7,13 @@ const config = {
   server: process.env.DB_SERVER || '127.0.0.1',
   port: parseInt(process.env.DB_PORT || '1433', 10),
   database: process.env.DB_NAME || 'QuanLyPhongGym',
+  connectionTimeout: 30000,
+  requestTimeout: 30000,
   options: {
     encrypt: false,
     trustServerCertificate: true,
-    enableArithAbort: true
+    enableArithAbort: true,
+    useUTC: false
   },
   pool: {
     max: 15,
@@ -20,25 +23,41 @@ const config = {
 };
 
 let pool = null;
+let connectingPromise = null;
 
 const getPool = async () => {
-  if (!pool) {
-    try {
-      pool = await new sql.ConnectionPool(config).connect();
-      console.log('✅ Đã kết nối cơ sở dữ liệu QuanLyPhongGym thành công!');
-    } catch (err) {
-      console.error('❌ Kết nối database thất bại:', err.message);
-      throw err;
-    }
+  if (pool && pool.connected) {
+    return pool;
   }
-  return pool;
-};
 
-// Khởi tạo kết nối ngay khi app nạp
-const poolPromise = getPool();
+  if (!connectingPromise) {
+    connectingPromise = new sql.ConnectionPool(config)
+      .connect()
+      .then((connectedPool) => {
+        pool = connectedPool;
+        connectingPromise = null;
+        connectedPool.on('error', (err) => {
+          console.error('⚠️ Lỗi kết nối SQL Pool:', err.message);
+          pool = null;
+        });
+        console.log('✅ Đã kết nối cơ sở dữ liệu QuanLyPhongGym thành công!');
+        return pool;
+      })
+      .catch((err) => {
+        pool = null;
+        connectingPromise = null;
+        console.error('❌ Kết nối database thất bại:', err.message);
+        throw err;
+      });
+  }
+
+  return connectingPromise;
+};
 
 module.exports = {
   sql,
-  poolPromise,
+  get poolPromise() {
+    return getPool();
+  },
   getPool
 };

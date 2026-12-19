@@ -16,7 +16,7 @@ import {
 import hoiVienService from '../services/hoiVienService';
 import Table from '../components/Table';
 import Modal from '../components/Modal';
-import { formatDate } from '../utils/dateUtils';
+import { formatDate, toDateInputString } from '../utils/dateUtils';
 
 export const HoiVien = () => {
   const [hoiViens, setHoiViens] = useState([]);
@@ -44,7 +44,7 @@ export const HoiVien = () => {
     email: '',
     diaChi: '',
     tenDangNhap: '',
-    matKhau: '123456'
+    matKhau: ''
   };
   const [formData, setFormData] = useState(initialFormData);
 
@@ -72,7 +72,7 @@ export const HoiVien = () => {
     setSelectedHV(hv);
     setFormData({
       hoTen: hv.HoTen || '',
-      ngaySinh: hv.NgaySinh ? hv.NgaySinh.split('T')[0] : '',
+      ngaySinh: toDateInputString(hv.NgaySinh),
       gioiTinh: hv.GioiTinh || 'Nam',
       soDienThoai: hv.SoDienThoai || '',
       email: hv.Email || '',
@@ -84,6 +84,7 @@ export const HoiVien = () => {
   // Open Detail
   const handleOpenDetail = async (hv) => {
     setSelectedHV(hv);
+    setDetailData(null);
     setIsDetailOpen(true);
     try {
       const res = await hoiVienService.getById(hv.MaHV);
@@ -535,7 +536,7 @@ export const HoiVien = () => {
                         <td>{formatDate(dk.NgayBatDau)}</td>
                         <td>{formatDate(dk.NgayKetThuc)}</td>
                         <td>
-                          <span className={`badge ${dk.TrangThai === 'Đang hoạt động' ? 'badge-success' : 'badge-warning'}`}>
+                          <span className={`badge ${dk.TrangThai === 'Đang hoạt động' ? 'badge-success' : dk.TrangThai === 'Đã hủy' ? 'badge-danger' : 'badge-warning'}`}>
                             {dk.TrangThai}
                           </span>
                         </td>
@@ -566,7 +567,11 @@ export const HoiVien = () => {
                         <td>{l.ChuyenMon}</td>
                         <td>{formatDate(l.NgayTap)}</td>
                         <td>{l.GioBatDau} - {l.GioKetThuc}</td>
-                        <td><span className="badge badge-info">{l.TrangThai}</span></td>
+                        <td>
+                          <span className={`badge ${l.TrangThai === 'Hoàn thành' ? 'badge-success' : l.TrangThai === 'Đã đặt' ? 'badge-info' : 'badge-danger'}`}>
+                            {l.TrangThai}
+                          </span>
+                        </td>
                       </tr>
                     ))}
                   </tbody>

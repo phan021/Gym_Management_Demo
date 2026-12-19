@@ -128,7 +128,7 @@ export const BaoCao = () => {
           </div>
           <div>
             <div className="stat-value" style={{ color: '#d97706' }}>
-              {monthlyReport?.SoGiaoDich ? formatCurrency(monthlyReport.TongDoanhThu / monthlyReport.SoGiaoDich) : 0}
+              {formatCurrency(monthlyReport?.SoGiaoDich ? monthlyReport.TongDoanhThu / monthlyReport.SoGiaoDich : 0)}
             </div>
             <div className="stat-label">Giá trị trung bình mỗi giao dịch</div>
           </div>

@@ -6,6 +6,14 @@ const getAllDangKy = async (req, res, next) => {
     const { trangThai, search, maHV } = req.query;
     const pool = await getPool();
 
+    // Tự động cập nhật trạng thái gói đã quá hạn
+    await pool.request().query(`
+      UPDATE DangKy
+      SET TrangThai = N'Hết hạn'
+      WHERE TrangThai = N'Đang hoạt động'
+        AND NgayKetThuc < CAST(GETDATE() AS DATE)
+    `);
+
     let query = `
       SELECT 
         dk.MaDK,
@@ -194,15 +202,17 @@ const createDangKy = async (req, res, next) => {
           `);
         const maDK = dkRes.recordset[0].MaDK;
 
-        // Tạo hóa đơn thanh toán
-        await transaction.request()
-          .input('MaDK', sql.Int, maDK)
-          .input('SoTien', sql.Decimal(18, 2), Gia)
-          .input('PhuongThuc', sql.NVarChar(30), phuongThuc || 'Tiền mặt')
-          .query(`
-            INSERT INTO ThanhToan (MaDK, SoTien, NgayThanhToan, PhuongThuc, TrangThai)
-            VALUES (@MaDK, @SoTien, GETDATE(), @PhuongThuc, N'Đã thanh toán');
-          `);
+        // Tạo hóa đơn thanh toán (chỉ khi giá gói > 0 theo ràng buộc CK_ThanhToan_SoTien)
+        if (Number(Gia) > 0) {
+          await transaction.request()
+            .input('MaDK', sql.Int, maDK)
+            .input('SoTien', sql.Decimal(18, 2), Gia)
+            .input('PhuongThuc', sql.NVarChar(30), phuongThuc || 'Tiền mặt')
+            .query(`
+              INSERT INTO ThanhToan (MaDK, SoTien, NgayThanhToan, PhuongThuc, TrangThai)
+              VALUES (@MaDK, @SoTien, GETDATE(), @PhuongThuc, N'Đã thanh toán');
+            `);
+        }
 
         await transaction.commit();
         return res.status(201).json({
@@ -238,6 +248,14 @@ const updateDangKy = async (req, res, next) => {
   try {
     const { id } = req.params;
     const { ngayBatDau, ngayKetThuc, trangThai } = req.body;
+
+    if (!ngayBatDau || !ngayKetThuc) {
+      return res.status(400).json({ success: false, message: 'Ngày bắt đầu và ngày kết thúc là bắt buộc' });
+    }
+
+    if (new Date(ngayKetThuc) < new Date(ngayBatDau)) {
+      return res.status(400).json({ success: false, message: 'Ngày kết thúc phải lớn hơn hoặc bằng ngày bắt đầu' });
+    }
 
     const pool = await getPool();
 
@@ -300,6 +318,18 @@ const getMyDangKy = async (req, res, next) => {
     }
 
     const pool = await getPool();
+
+    // Tự động cập nhật trạng thái gói đã quá hạn của hội viên
+    await pool.request()
+      .input('MaHV', sql.Int, maHV)
+      .query(`
+        UPDATE DangKy
+        SET TrangThai = N'Hết hạn'
+        WHERE MaHV = @MaHV
+          AND TrangThai = N'Đang hoạt động'
+          AND NgayKetThuc < CAST(GETDATE() AS DATE)
+      `);
+
     const result = await pool.request()
       .input('MaHV', sql.Int, maHV)
       .query(`

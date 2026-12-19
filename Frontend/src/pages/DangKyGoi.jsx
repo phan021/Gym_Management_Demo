@@ -15,7 +15,7 @@ import hoiVienService from '../services/hoiVienService';
 import goiTapService from '../services/goiTapService';
 import Table from '../components/Table';
 import Modal from '../components/Modal';
-import { formatDate } from '../utils/dateUtils';
+import { formatDate, getTodayDateString, toDateInputString } from '../utils/dateUtils';
 
 export const DangKyGoi = () => {
   const [dangKys, setDangKys] = useState([]);
@@ -35,7 +35,7 @@ export const DangKyGoi = () => {
   const initialFormData = {
     maHV: '',
     maGoi: '',
-    ngayBatDau: new Date().toISOString().split('T')[0],
+    ngayBatDau: getTodayDateString(),
     tuDongThanhToan: true,
     phuongThuc: 'Chuyển khoản'
   };
@@ -80,8 +80,8 @@ export const DangKyGoi = () => {
   const handleOpenEdit = (dk) => {
     setSelectedDK(dk);
     setFormData({
-      ngayBatDau: dk.NgayBatDau ? dk.NgayBatDau.split('T')[0] : '',
-      ngayKetThuc: dk.NgayKetThuc ? dk.NgayKetThuc.split('T')[0] : '',
+      ngayBatDau: toDateInputString(dk.NgayBatDau),
+      ngayKetThuc: toDateInputString(dk.NgayKetThuc),
       trangThai: dk.TrangThai
     });
     setIsEditOpen(true);
@@ -187,9 +187,12 @@ export const DangKyGoi = () => {
       header: 'Còn Lại',
       accessor: 'SoNgayConLai',
       render: (r) => {
+        if (r.TrangThai === 'Đã hủy') return <span style={{ color: '#94a3b8' }}>-</span>;
+        if (r.TrangThai === 'Hết hạn') return <span className="badge badge-danger">Đã hết hạn</span>;
         const days = r.SoNgayConLai;
         if (days === null || days === undefined) return '-';
         if (days < 0) return <span className="badge badge-danger">Đã hết hạn</span>;
+        if (days === 0) return <span className="badge badge-warning">Hết hạn hôm nay</span>;
         if (days <= 7) return <span className="badge badge-warning">Còn {days} ngày</span>;
         return <span className="badge badge-success">Còn {days} ngày</span>;
       }

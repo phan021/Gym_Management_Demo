@@ -19,6 +19,7 @@ export const Modal = ({ isOpen, onClose, title, children, footer, maxWidth = '60
         style={{ maxWidth }} 
         onClick={(e) => e.stopPropagation()}
       >
+        <div className="modal-sheet-grabber" aria-hidden="true" />
         <div className="modal-header">
           <h3 className="modal-title">{title}</h3>
           <button 

@@ -45,7 +45,12 @@ const getAllPT = async (req, res, next) => {
     `;
 
     const result = await request.query(query);
-    res.json({ success: true, data: result.recordset });
+    const isMember = req.user?.vaiTro === 'HOIVIEN';
+    const data = isMember
+      ? result.recordset.map(({ Luong, ...rest }) => rest)
+      : result.recordset;
+
+    res.json({ success: true, data });
   } catch (error) {
     next(error);
   }
@@ -68,17 +73,26 @@ const getPTById = async (req, res, next) => {
     const lichResult = await pool.request()
       .input('MaPT', sql.Int, id)
       .query(`
-        SELECT l.*, hv.HoTen as TenHoiVien, hv.SoDienThoai as SdtHoiVien
+        SELECT l.MaLich, l.MaHV, l.MaPT, l.NgayTap,
+               CONVERT(varchar(5), l.GioBatDau, 108) as GioBatDau,
+               CONVERT(varchar(5), l.GioKetThuc, 108) as GioKetThuc,
+               l.TrangThai,
+               hv.HoTen as TenHoiVien, hv.SoDienThoai as SdtHoiVien
         FROM LichPT l
         JOIN HoiVien hv ON l.MaHV = hv.MaHV
         WHERE l.MaPT = @MaPT
         ORDER BY l.NgayTap DESC, l.GioBatDau DESC
       `);
 
+    const ptData = { ...ptResult.recordset[0] };
+    if (req.user?.vaiTro === 'HOIVIEN') {
+      delete ptData.Luong;
+    }
+
     res.json({
       success: true,
       data: {
-        ...ptResult.recordset[0],
+        ...ptData,
         danhSachLichTap: lichResult.recordset
       }
     });
@@ -92,29 +106,54 @@ const createPT = async (req, res, next) => {
   try {
     const { hoTen, soDienThoai, email, chuyenMon, kinhNghiem, luong, trangThai } = req.body;
 
-    if (!hoTen || !soDienThoai || !chuyenMon) {
+    if (!hoTen || !hoTen.trim() || !soDienThoai || !soDienThoai.trim() || !chuyenMon || !chuyenMon.trim()) {
       return res.status(400).json({ success: false, message: 'Họ tên, SĐT và chuyên môn là bắt buộc' });
+    }
+
+    const cleanHoTen = hoTen.trim();
+    const cleanPhone = soDienThoai.trim();
+    const cleanEmail = email && email.trim() ? email.trim() : null;
+    const cleanChuyenMon = chuyenMon.trim();
+    const parsedKinhNghiem = kinhNghiem !== undefined && kinhNghiem !== '' ? Number(kinhNghiem) : 0;
+    const parsedLuong = luong !== undefined && luong !== null && luong !== '' ? Number(luong) : null;
+
+    if (Number.isNaN(parsedKinhNghiem) || parsedKinhNghiem < 0) {
+      return res.status(400).json({ success: false, message: 'Số năm kinh nghiệm phải là số không âm' });
+    }
+    if (parsedLuong !== null && (Number.isNaN(parsedLuong) || parsedLuong < 0)) {
+      return res.status(400).json({ success: false, message: 'Mức lương phải là số không âm' });
     }
 
     const pool = await getPool();
 
     // Check trùng SĐT
     const checkPhone = await pool.request()
-      .input('SoDienThoai', sql.VarChar(15), soDienThoai)
+      .input('SoDienThoai', sql.VarChar(15), cleanPhone)
       .query(`SELECT 1 FROM PT WHERE SoDienThoai = @SoDienThoai`);
 
     if (checkPhone.recordset.length > 0) {
       return res.status(400).json({ success: false, message: 'Số điện thoại này đã được sử dụng bởi PT khác' });
     }
 
+    // Check trùng Email (nếu có nhập)
+    if (cleanEmail) {
+      const checkEmail = await pool.request()
+        .input('Email', sql.VarChar(100), cleanEmail)
+        .query(`SELECT 1 FROM PT WHERE LOWER(Email) = LOWER(@Email)`);
+
+      if (checkEmail.recordset.length > 0) {
+        return res.status(400).json({ success: false, message: 'Email này đã được sử dụng bởi PT khác' });
+      }
+    }
+
     const result = await pool.request()
-      .input('HoTen', sql.NVarChar(100), hoTen)
-      .input('SoDienThoai', sql.VarChar(15), soDienThoai)
-      .input('Email', sql.VarChar(100), email || null)
-      .input('ChuyenMon', sql.NVarChar(100), chuyenMon)
-      .input('KinhNghiem', sql.Int, kinhNghiem !== undefined ? kinhNghiem : 0)
-      .input('Luong', sql.Decimal(18, 2), luong !== undefined ? luong : null)
-      .input('TrangThai', sql.Bit, trangThai !== undefined ? trangThai : 1)
+      .input('HoTen', sql.NVarChar(100), cleanHoTen)
+      .input('SoDienThoai', sql.VarChar(15), cleanPhone)
+      .input('Email', sql.VarChar(100), cleanEmail)
+      .input('ChuyenMon', sql.NVarChar(100), cleanChuyenMon)
+      .input('KinhNghiem', sql.Int, parsedKinhNghiem)
+      .input('Luong', sql.Decimal(18, 2), parsedLuong)
+      .input('TrangThai', sql.Bit, trangThai !== undefined ? (trangThai ? 1 : 0) : 1)
       .query(`
         INSERT INTO PT (HoTen, SoDienThoai, Email, ChuyenMon, KinhNghiem, Luong, TrangThai)
         VALUES (@HoTen, @SoDienThoai, @Email, @ChuyenMon, @KinhNghiem, @Luong, @TrangThai);
@@ -137,28 +176,56 @@ const updatePT = async (req, res, next) => {
     const { id } = req.params;
     const { hoTen, soDienThoai, email, chuyenMon, kinhNghiem, luong, trangThai } = req.body;
 
+    if (!hoTen || !hoTen.trim() || !soDienThoai || !soDienThoai.trim() || !chuyenMon || !chuyenMon.trim()) {
+      return res.status(400).json({ success: false, message: 'Họ tên, SĐT và chuyên môn là bắt buộc' });
+    }
+
+    const cleanHoTen = hoTen.trim();
+    const cleanPhone = soDienThoai.trim();
+    const cleanEmail = email && email.trim() ? email.trim() : null;
+    const cleanChuyenMon = chuyenMon.trim();
+    const parsedKinhNghiem = kinhNghiem !== undefined && kinhNghiem !== '' ? Number(kinhNghiem) : 0;
+    const parsedLuong = luong !== undefined && luong !== null && luong !== '' ? Number(luong) : null;
+
+    if (Number.isNaN(parsedKinhNghiem) || parsedKinhNghiem < 0) {
+      return res.status(400).json({ success: false, message: 'Số năm kinh nghiệm phải là số không âm' });
+    }
+    if (parsedLuong !== null && (Number.isNaN(parsedLuong) || parsedLuong < 0)) {
+      return res.status(400).json({ success: false, message: 'Mức lương phải là số không âm' });
+    }
+
     const pool = await getPool();
 
     // Check trùng SĐT
-    if (soDienThoai) {
-      const checkPhone = await pool.request()
-        .input('MaPT', sql.Int, id)
-        .input('SoDienThoai', sql.VarChar(15), soDienThoai)
-        .query(`SELECT 1 FROM PT WHERE SoDienThoai = @SoDienThoai AND MaPT <> @MaPT`);
+    const checkPhone = await pool.request()
+      .input('MaPT', sql.Int, id)
+      .input('SoDienThoai', sql.VarChar(15), cleanPhone)
+      .query(`SELECT 1 FROM PT WHERE SoDienThoai = @SoDienThoai AND MaPT <> @MaPT`);
 
-      if (checkPhone.recordset.length > 0) {
-        return res.status(400).json({ success: false, message: 'Số điện thoại này đã được sử dụng bởi PT khác' });
+    if (checkPhone.recordset.length > 0) {
+      return res.status(400).json({ success: false, message: 'Số điện thoại này đã được sử dụng bởi PT khác' });
+    }
+
+    // Check trùng Email (nếu có nhập)
+    if (cleanEmail) {
+      const checkEmail = await pool.request()
+        .input('MaPT', sql.Int, id)
+        .input('Email', sql.VarChar(100), cleanEmail)
+        .query(`SELECT 1 FROM PT WHERE LOWER(Email) = LOWER(@Email) AND MaPT <> @MaPT`);
+
+      if (checkEmail.recordset.length > 0) {
+        return res.status(400).json({ success: false, message: 'Email này đã được sử dụng bởi PT khác' });
       }
     }
 
     await pool.request()
       .input('MaPT', sql.Int, id)
-      .input('HoTen', sql.NVarChar(100), hoTen)
-      .input('SoDienThoai', sql.VarChar(15), soDienThoai)
-      .input('Email', sql.VarChar(100), email || null)
-      .input('ChuyenMon', sql.NVarChar(100), chuyenMon)
-      .input('KinhNghiem', sql.Int, kinhNghiem)
-      .input('Luong', sql.Decimal(18, 2), luong)
+      .input('HoTen', sql.NVarChar(100), cleanHoTen)
+      .input('SoDienThoai', sql.VarChar(15), cleanPhone)
+      .input('Email', sql.VarChar(100), cleanEmail)
+      .input('ChuyenMon', sql.NVarChar(100), cleanChuyenMon)
+      .input('KinhNghiem', sql.Int, parsedKinhNghiem)
+      .input('Luong', sql.Decimal(18, 2), parsedLuong)
       .input('TrangThai', sql.Bit, trangThai !== undefined ? (trangThai ? 1 : 0) : 1)
       .query(`
         UPDATE PT

@@ -95,15 +95,20 @@ const createThanhToan = async (req, res, next) => {
   try {
     const { maDK, soTien, phuongThuc, trangThai } = req.body;
 
-    if (!maDK || !soTien || !phuongThuc) {
+    if (!maDK || soTien === undefined || soTien === '' || !phuongThuc) {
       return res.status(400).json({ success: false, message: 'Mã đăng ký, số tiền và phương thức là bắt buộc' });
+    }
+
+    const parsedSoTien = Number(soTien);
+    if (Number.isNaN(parsedSoTien) || parsedSoTien <= 0) {
+      return res.status(400).json({ success: false, message: 'Số tiền thanh toán phải lớn hơn 0' });
     }
 
     const pool = await getPool();
 
     const result = await pool.request()
       .input('MaDK', sql.Int, maDK)
-      .input('SoTien', sql.Decimal(18, 2), soTien)
+      .input('SoTien', sql.Decimal(18, 2), parsedSoTien)
       .input('PhuongThuc', sql.NVarChar(30), phuongThuc)
       .input('TrangThai', sql.NVarChar(30), trangThai || 'Đã thanh toán')
       .query(`
@@ -128,11 +133,16 @@ const updateThanhToan = async (req, res, next) => {
     const { id } = req.params;
     const { soTien, phuongThuc, trangThai } = req.body;
 
+    const parsedSoTien = Number(soTien);
+    if (Number.isNaN(parsedSoTien) || parsedSoTien <= 0) {
+      return res.status(400).json({ success: false, message: 'Số tiền thanh toán phải lớn hơn 0' });
+    }
+
     const pool = await getPool();
 
     await pool.request()
       .input('MaTT', sql.Int, id)
-      .input('SoTien', sql.Decimal(18, 2), soTien)
+      .input('SoTien', sql.Decimal(18, 2), parsedSoTien)
       .input('PhuongThuc', sql.NVarChar(30), phuongThuc)
       .input('TrangThai', sql.NVarChar(30), trangThai)
       .query(`

@@ -73,7 +73,7 @@ const login = async (req, res, next) => {
       tenDangNhap: user.TenDangNhap,
       vaiTro: user.VaiTro,
       maHV: user.MaHV || null,
-      hoTen: user.HoTen || (user.VaiTro === 'ADMIN' ? 'Quản trị viên' : user.TenDangNhap)
+      hoTen: user.HoTen || (user.VaiTro === 'ADMIN' ? 'Quản trị viên' : user.VaiTro === 'NHANVIEN' ? 'Nhân viên' : user.TenDangNhap)
     };
 
     const token = jwt.sign(payload, JWT_SECRET, { expiresIn: '7d' });

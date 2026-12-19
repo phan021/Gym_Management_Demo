@@ -121,7 +121,7 @@ export const Dashboard = ({ onNavigate }) => {
       </div>
 
       {/* Highlights: Stored Procedure Report & Top Packages */}
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(360px, 1fr))', gap: '24px', marginBottom: '24px' }}>
+      <div className="responsive-two-col" style={{ marginBottom: '24px' }}>
         {/* Doanh thu tháng hiện tại qua Procedure */}
         <div className="card" style={{ marginBottom: 0 }}>
           <div className="card-header">
@@ -175,7 +175,7 @@ export const Dashboard = ({ onNavigate }) => {
       </div>
 
       {/* Recent Activity: Thanh Toán & Check-in */}
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(360px, 1fr))', gap: '24px' }}>
+      <div className="responsive-two-col">
         {/* Hóa đơn thanh toán mới */}
         <div className="card" style={{ marginBottom: 0 }}>
           <div className="card-header">

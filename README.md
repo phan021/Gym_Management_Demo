@@ -466,6 +466,10 @@ Tệp `Database/04_queries.sql` đáp ứng đầy đủ và vượt trội yêu
 * **Nghiệp vụ:** Kiểm tra hội viên có tồn tại, kiểm tra xem hội viên có gói tập nào còn hiệu lực hay không (nếu hết hạn sẽ từ chối check-in), kiểm tra hội viên có đang trong phòng tập mà chưa quẹt thẻ ra hay không (ngăn chặn double-checkin). Sau khi thỏa mãn tất cả điều kiện mới ghi nhận giờ vào.
 * **Lệnh chạy thử:**
   ```sql
+  -- Trường hợp hội viên có gói còn hạn (Check-in thành công):
+  EXEC sp_CheckInHoiVien @MaHV = 1;
+
+  -- Trường hợp hội viên hết hạn gói tập (Hệ thống tự động từ chối):
   EXEC sp_CheckInHoiVien @MaHV = 2;
   ```
 
@@ -581,14 +585,40 @@ npm start
 ```
 *Backend API chạy tại:* `http://localhost:5000`
 
-#### Bước 2: Khởi động Frontend Web App (Port 5173)
+#### Bước 2: Khởi động Frontend Web App & PWA (Port 5173)
 Mở một cửa sổ Terminal mới:
 ```bash
 cd Frontend
 npm install
 npm run dev
 ```
-*Truy cập giao diện tại:* `http://localhost:5173`
+*Truy cập giao diện tại:* `http://localhost:5173` (hoặc `http://<IP-LAN-máy-tính>:5173` trên điện thoại iOS/Android cùng mạng Wi-Fi).
+
+---
+
+### 📱 Cách 3: Trải Nghiệm Giao Diện Điện Thoại Riêng Cho iOS & Android
+
+Dự án hỗ trợ **đồng thời 2 hình thức di động** cho cả **iOS (iPhone/iPad)** và **Android**:
+
+#### 1. Giao diện Mobile Web + PWA (Cài đặt ra màn hình chính không cần App Store / CH Play)
+Giao diện `Frontend/` tự động nhận diện nền tảng **iOS** (Apple HIG Frosted Glass Tab Bar, Safe-Area Notch & Home Indicator, Bottom Sheet) và **Android** (Material Design 3 Navigation Pill, 1-tap PWA Install):
+* **Trên iPhone / iPad (Safari):** Mở `http://<IP-LAN>:5173` → Nhấn nút **Chia sẻ (Share)** → chọn **Thêm vào MH chính (Add to Home Screen)** để mở toàn màn hình như ứng dụng iOS gốc.
+* **Trên Android (Chrome):** Mở `http://<IP-LAN>:5173` → Nhấn nút **Cài đặt** ngay trên thanh thông báo ứng dụng (hoặc menu **⋮ → Cài đặt ứng dụng**).
+
+#### 2. Ứng dụng Native Mobile App riêng (`Mobile/` - React Native & Expo)
+Thư mục `Mobile/` là ứng dụng di động độc lập viết bằng **React Native (Expo)** tối ưu riêng giao diện cho cả **iOS** và **Android**, kết nối trực tiếp tới `Backend` API (bao gồm đầy đủ cả **Phân hệ Hội viên** và **Phân hệ Admin / Nhân viên**):
+```bash
+cd Mobile
+npm install
+npx expo start
+```
+* Cài ứng dụng **Expo Go** trên điện thoại **iOS (App Store)** hoặc **Android (Google Play)**.
+* Đảm bảo điện thoại và máy tính kết nối cùng mạng Wi-Fi (hoặc dùng `npx expo start --tunnel`).
+* Quét mã QR trên Terminal để chạy ứng dụng trực tiếp trên điện thoại:
+  * **iOS:** Mở Camera mặc định của iPhone quét mã QR.
+  * **Android:** Mở ứng dụng Expo Go chọn **Scan QR code**.
+  * **Máy ảo:** Nhấn phím `i` để mở **iOS Simulator** hoặc phím `a` để mở **Android Emulator**.
+  * *Mẹo:* Ngay tại màn hình Đăng nhập của App có sẵn mục **"Máy chủ API"** tự động nhận diện IP LAN (hoặc cho phép nhập thủ công `http://192.168.x.x:5000/api`) và nút điền nhanh tài khoản Demo.
 
 ---
 

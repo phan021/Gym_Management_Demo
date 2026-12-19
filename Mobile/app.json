@@ -1,0 +1,30 @@
+{
+  "expo": {
+    "name": "Gym Master",
+    "slug": "gym-master-mobile",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "light",
+    "newArchEnabled": true,
+    "splash": {
+      "backgroundColor": "#0f172a"
+    },
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "com.quanlyphonggym.gymmaster",
+      "infoPlist": {
+        "NSAppTransportSecurity": {
+          "NSAllowsArbitraryLoads": true
+        }
+      }
+    },
+    "android": {
+      "package": "com.quanlyphonggym.gymmaster",
+      "usesCleartextTraffic": true,
+      "adaptiveIcon": {
+        "backgroundColor": "#2563eb"
+      }
+    },
+    "platforms": ["ios", "android", "web"]
+  }
+}

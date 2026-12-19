@@ -61,15 +61,25 @@ const createGoiTap = async (req, res, next) => {
   try {
     const { tenGoi, thoiHanThang, gia, moTa, trangThai } = req.body;
 
-    if (!tenGoi || !thoiHanThang || gia === undefined) {
+    if (!tenGoi || !tenGoi.trim() || !thoiHanThang || gia === undefined || gia === '') {
       return res.status(400).json({ success: false, message: 'Tên gói, thời hạn và giá là bắt buộc' });
     }
 
+    const parsedThoiHan = Number(thoiHanThang);
+    const parsedGia = Number(gia);
+    if (Number.isNaN(parsedThoiHan) || parsedThoiHan <= 0) {
+      return res.status(400).json({ success: false, message: 'Thời hạn gói tập phải lớn hơn 0 tháng' });
+    }
+    if (Number.isNaN(parsedGia) || parsedGia < 0) {
+      return res.status(400).json({ success: false, message: 'Giá gói tập phải lớn hơn hoặc bằng 0' });
+    }
+
+    const cleanTenGoi = tenGoi.trim();
     const pool = await getPool();
 
     // Kiểm tra trùng tên gói
     const checkName = await pool.request()
-      .input('TenGoi', sql.NVarChar(100), tenGoi)
+      .input('TenGoi', sql.NVarChar(100), cleanTenGoi)
       .query(`SELECT 1 FROM GoiTap WHERE TenGoi = @TenGoi`);
 
     if (checkName.recordset.length > 0) {
@@ -77,11 +87,11 @@ const createGoiTap = async (req, res, next) => {
     }
 
     const result = await pool.request()
-      .input('TenGoi', sql.NVarChar(100), tenGoi)
-      .input('ThoiHanThang', sql.Int, thoiHanThang)
-      .input('Gia', sql.Decimal(18, 2), gia)
+      .input('TenGoi', sql.NVarChar(100), cleanTenGoi)
+      .input('ThoiHanThang', sql.Int, parsedThoiHan)
+      .input('Gia', sql.Decimal(18, 2), parsedGia)
       .input('MoTa', sql.NVarChar(500), moTa || null)
-      .input('TrangThai', sql.Bit, trangThai !== undefined ? trangThai : 1)
+      .input('TrangThai', sql.Bit, trangThai !== undefined ? (trangThai ? 1 : 0) : 1)
       .query(`
         INSERT INTO GoiTap (TenGoi, ThoiHanThang, Gia, MoTa, TrangThai)
         VALUES (@TenGoi, @ThoiHanThang, @Gia, @MoTa, @TrangThai);
@@ -104,25 +114,37 @@ const updateGoiTap = async (req, res, next) => {
     const { id } = req.params;
     const { tenGoi, thoiHanThang, gia, moTa, trangThai } = req.body;
 
+    if (!tenGoi || !tenGoi.trim() || !thoiHanThang || gia === undefined || gia === '') {
+      return res.status(400).json({ success: false, message: 'Tên gói, thời hạn và giá là bắt buộc' });
+    }
+
+    const parsedThoiHan = Number(thoiHanThang);
+    const parsedGia = Number(gia);
+    if (Number.isNaN(parsedThoiHan) || parsedThoiHan <= 0) {
+      return res.status(400).json({ success: false, message: 'Thời hạn gói tập phải lớn hơn 0 tháng' });
+    }
+    if (Number.isNaN(parsedGia) || parsedGia < 0) {
+      return res.status(400).json({ success: false, message: 'Giá gói tập phải lớn hơn hoặc bằng 0' });
+    }
+
+    const cleanTenGoi = tenGoi.trim();
     const pool = await getPool();
 
     // Check trùng tên với gói khác
-    if (tenGoi) {
-      const checkName = await pool.request()
-        .input('MaGoi', sql.Int, id)
-        .input('TenGoi', sql.NVarChar(100), tenGoi)
-        .query(`SELECT 1 FROM GoiTap WHERE TenGoi = @TenGoi AND MaGoi <> @MaGoi`);
+    const checkName = await pool.request()
+      .input('MaGoi', sql.Int, id)
+      .input('TenGoi', sql.NVarChar(100), cleanTenGoi)
+      .query(`SELECT 1 FROM GoiTap WHERE TenGoi = @TenGoi AND MaGoi <> @MaGoi`);
 
-      if (checkName.recordset.length > 0) {
-        return res.status(400).json({ success: false, message: 'Tên gói tập này đã tồn tại' });
-      }
+    if (checkName.recordset.length > 0) {
+      return res.status(400).json({ success: false, message: 'Tên gói tập này đã tồn tại' });
     }
 
     await pool.request()
       .input('MaGoi', sql.Int, id)
-      .input('TenGoi', sql.NVarChar(100), tenGoi)
-      .input('ThoiHanThang', sql.Int, thoiHanThang)
-      .input('Gia', sql.Decimal(18, 2), gia)
+      .input('TenGoi', sql.NVarChar(100), cleanTenGoi)
+      .input('ThoiHanThang', sql.Int, parsedThoiHan)
+      .input('Gia', sql.Decimal(18, 2), parsedGia)
       .input('MoTa', sql.NVarChar(500), moTa || null)
       .input('TrangThai', sql.Bit, trangThai !== undefined ? (trangThai ? 1 : 0) : 1)
       .query(`

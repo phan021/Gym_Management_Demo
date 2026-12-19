@@ -1,0 +1,20 @@
+{
+  "name": "Gym Master - Quản Lý Phòng Gym",
+  "short_name": "Gym Master",
+  "description": "Ứng dụng Quản lý Phòng Gym & Cổng Hội Viên trên iOS và Android",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "background_color": "#0f172a",
+  "theme_color": "#0f172a",
+  "lang": "vi",
+  "icons": [
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

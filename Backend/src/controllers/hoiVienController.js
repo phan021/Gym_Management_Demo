@@ -26,7 +26,9 @@ const getAllHoiVien = async (req, res, next) => {
           SELECT TOP 1 gt.TenGoi
           FROM DangKy dk
           JOIN GoiTap gt ON dk.MaGoi = gt.MaGoi
-          WHERE dk.MaHV = hv.MaHV AND dk.TrangThai = N'Đang hoạt động'
+          WHERE dk.MaHV = hv.MaHV
+            AND dk.TrangThai = N'Đang hoạt động'
+            AND dk.NgayKetThuc >= CAST(GETDATE() AS DATE)
           ORDER BY dk.NgayKetThuc DESC
         ) as GoiHienTai
       FROM HoiVien hv
@@ -107,7 +109,11 @@ const getHoiVienById = async (req, res, next) => {
     const lichPTResult = await pool.request()
       .input('MaHV', sql.Int, id)
       .query(`
-        SELECT l.*, pt.HoTen as TenPT, pt.ChuyenMon
+        SELECT l.MaLich, l.MaHV, l.MaPT, l.NgayTap,
+               CONVERT(varchar(5), l.GioBatDau, 108) as GioBatDau,
+               CONVERT(varchar(5), l.GioKetThuc, 108) as GioKetThuc,
+               l.TrangThai,
+               pt.HoTen as TenPT, pt.ChuyenMon
         FROM LichPT l
         JOIN PT pt ON l.MaPT = pt.MaPT
         WHERE l.MaHV = @MaHV
@@ -133,8 +139,18 @@ const createHoiVien = async (req, res, next) => {
   try {
     const { hoTen, ngaySinh, gioiTinh, soDienThoai, email, diaChi, tenDangNhap, matKhau } = req.body;
 
-    if (!hoTen || !soDienThoai) {
+    if (!hoTen || !hoTen.trim() || !soDienThoai || !soDienThoai.trim()) {
       return res.status(400).json({ success: false, message: 'Họ tên và số điện thoại là bắt buộc' });
+    }
+
+    const cleanHoTen = hoTen.trim();
+    const cleanPhone = soDienThoai.trim();
+    const cleanEmail = email && email.trim() ? email.trim() : null;
+    const cleanDiaChi = diaChi && diaChi.trim() ? diaChi.trim() : null;
+    const cleanMatKhau = matKhau && matKhau.trim() ? matKhau.trim() : 'Gymthattuyet2006@';
+
+    if (cleanMatKhau.length < 6) {
+      return res.status(400).json({ success: false, message: 'Mật khẩu phải có ít nhất 6 ký tự' });
     }
 
     const pool = await getPool();
@@ -147,7 +163,7 @@ const createHoiVien = async (req, res, next) => {
       // Nếu có yêu cầu cấp tài khoản hoặc tự động sinh tài khoản cho hội viên
       let finalUsername = (tenDangNhap || '').trim();
       if (!finalUsername) {
-        finalUsername = await generateUsername(pool, hoTen);
+        finalUsername = await generateUsername(pool, cleanHoTen);
       }
 
       const checkUser = await transaction.request()
@@ -159,9 +175,31 @@ const createHoiVien = async (req, res, next) => {
         return res.status(400).json({ success: false, message: `Tên đăng nhập ${finalUsername} đã tồn tại trong hệ thống` });
       }
 
+      // Kiểm tra SĐT đã tồn tại chưa
+      const checkPhone = await transaction.request()
+        .input('SoDienThoai', sql.VarChar(15), cleanPhone)
+        .query(`SELECT 1 FROM HoiVien WHERE SoDienThoai = @SoDienThoai`);
+
+      if (checkPhone.recordset.length > 0) {
+        await transaction.rollback();
+        return res.status(400).json({ success: false, message: 'Số điện thoại này đã được sử dụng bởi hội viên khác' });
+      }
+
+      // Kiểm tra Email đã tồn tại chưa (nếu có nhập email)
+      if (cleanEmail) {
+        const checkEmail = await transaction.request()
+          .input('Email', sql.VarChar(100), cleanEmail)
+          .query(`SELECT 1 FROM HoiVien WHERE LOWER(Email) = LOWER(@Email)`);
+
+        if (checkEmail.recordset.length > 0) {
+          await transaction.rollback();
+          return res.status(400).json({ success: false, message: 'Email này đã được sử dụng bởi hội viên khác' });
+        }
+      }
+
       const tkResult = await transaction.request()
         .input('TenDangNhap', sql.VarChar(50), finalUsername)
-        .input('MatKhau', sql.VarChar(255), matKhau || 'Gymthattuyet2006@')
+        .input('MatKhau', sql.VarChar(255), cleanMatKhau)
         .input('VaiTro', sql.VarChar(20), 'HOIVIEN')
         .query(`
           INSERT INTO TaiKhoan (TenDangNhap, MatKhau, VaiTro, TrangThai)
@@ -170,23 +208,13 @@ const createHoiVien = async (req, res, next) => {
         `);
       maTK = tkResult.recordset[0].MaTK;
 
-      // Kiểm tra SĐT đã tồn tại chưa
-      const checkPhone = await transaction.request()
-        .input('SoDienThoai', sql.VarChar(15), soDienThoai)
-        .query(`SELECT 1 FROM HoiVien WHERE SoDienThoai = @SoDienThoai`);
-
-      if (checkPhone.recordset.length > 0) {
-        await transaction.rollback();
-        return res.status(400).json({ success: false, message: 'Số điện thoại này đã được sử dụng bởi hội viên khác' });
-      }
-
       const hvResult = await transaction.request()
-        .input('HoTen', sql.NVarChar(100), hoTen)
+        .input('HoTen', sql.NVarChar(100), cleanHoTen)
         .input('NgaySinh', sql.Date, ngaySinh || null)
         .input('GioiTinh', sql.NVarChar(10), gioiTinh || 'Nam')
-        .input('SoDienThoai', sql.VarChar(15), soDienThoai)
-        .input('Email', sql.VarChar(100), email || null)
-        .input('DiaChi', sql.NVarChar(255), diaChi || null)
+        .input('SoDienThoai', sql.VarChar(15), cleanPhone)
+        .input('Email', sql.VarChar(100), cleanEmail)
+        .input('DiaChi', sql.NVarChar(255), cleanDiaChi)
         .input('MaTK', sql.Int, maTK)
         .query(`
           INSERT INTO HoiVien (HoTen, NgaySinh, GioiTinh, SoDienThoai, Email, DiaChi, NgayThamGia, MaTK)
@@ -216,30 +244,47 @@ const updateHoiVien = async (req, res, next) => {
     const { id } = req.params;
     const { hoTen, ngaySinh, gioiTinh, soDienThoai, email, diaChi } = req.body;
 
-    if (!hoTen || !soDienThoai) {
+    if (!hoTen || !hoTen.trim() || !soDienThoai || !soDienThoai.trim()) {
       return res.status(400).json({ success: false, message: 'Họ tên và số điện thoại là bắt buộc' });
     }
+
+    const cleanHoTen = hoTen.trim();
+    const cleanPhone = soDienThoai.trim();
+    const cleanEmail = email && email.trim() ? email.trim() : null;
+    const cleanDiaChi = diaChi && diaChi.trim() ? diaChi.trim() : null;
 
     const pool = await getPool();
 
     // Kiểm tra trùng SĐT với người khác
     const checkPhone = await pool.request()
       .input('MaHV', sql.Int, id)
-      .input('SoDienThoai', sql.VarChar(15), soDienThoai)
+      .input('SoDienThoai', sql.VarChar(15), cleanPhone)
       .query(`SELECT 1 FROM HoiVien WHERE SoDienThoai = @SoDienThoai AND MaHV <> @MaHV`);
 
     if (checkPhone.recordset.length > 0) {
       return res.status(400).json({ success: false, message: 'Số điện thoại này đã được sử dụng bởi hội viên khác' });
     }
 
+    // Kiểm tra trùng Email với người khác (nếu có nhập email)
+    if (cleanEmail) {
+      const checkEmail = await pool.request()
+        .input('MaHV', sql.Int, id)
+        .input('Email', sql.VarChar(100), cleanEmail)
+        .query(`SELECT 1 FROM HoiVien WHERE LOWER(Email) = LOWER(@Email) AND MaHV <> @MaHV`);
+
+      if (checkEmail.recordset.length > 0) {
+        return res.status(400).json({ success: false, message: 'Email này đã được sử dụng bởi hội viên khác' });
+      }
+    }
+
     await pool.request()
       .input('MaHV', sql.Int, id)
-      .input('HoTen', sql.NVarChar(100), hoTen)
+      .input('HoTen', sql.NVarChar(100), cleanHoTen)
       .input('NgaySinh', sql.Date, ngaySinh || null)
       .input('GioiTinh', sql.NVarChar(10), gioiTinh || 'Nam')
-      .input('SoDienThoai', sql.VarChar(15), soDienThoai)
-      .input('Email', sql.VarChar(100), email || null)
-      .input('DiaChi', sql.NVarChar(255), diaChi || null)
+      .input('SoDienThoai', sql.VarChar(15), cleanPhone)
+      .input('Email', sql.VarChar(100), cleanEmail)
+      .input('DiaChi', sql.NVarChar(255), cleanDiaChi)
       .query(`
         UPDATE HoiVien
         SET HoTen = @HoTen,
@@ -263,18 +308,16 @@ const deleteHoiVien = async (req, res, next) => {
     const { id } = req.params;
     const pool = await getPool();
 
-    // Kiểm tra liên kết dữ liệu
-    const checkDK = await pool.request()
+    // Kiểm tra hội viên tồn tại
+    const existingHV = await pool.request()
       .input('MaHV', sql.Int, id)
-      .query(`
-        SELECT 
-          (SELECT COUNT(*) FROM DangKy WHERE MaHV = @MaHV) as SoDK,
-          (SELECT COUNT(*) FROM CheckIn WHERE MaHV = @MaHV) as SoCheckIn,
-          (SELECT COUNT(*) FROM LichPT WHERE MaHV = @MaHV) as SoLichPT,
-          (SELECT MaTK FROM HoiVien WHERE MaHV = @MaHV) as MaTK
-      `);
+      .query(`SELECT MaHV, MaTK FROM HoiVien WHERE MaHV = @MaHV`);
 
-    const { SoDK, SoCheckIn, SoLichPT, MaTK } = checkDK.recordset[0];
+    if (existingHV.recordset.length === 0) {
+      return res.status(404).json({ success: false, message: 'Không tìm thấy hội viên cần xóa' });
+    }
+
+    const { MaTK } = existingHV.recordset[0];
 
     // Xóa liên quan trong transaction
     const transaction = new sql.Transaction(pool);
@@ -350,36 +393,56 @@ const updateMyProfile = async (req, res, next) => {
     }
 
     const { hoTen, ngaySinh, gioiTinh, soDienThoai, email, diaChi } = req.body;
+
+    if (!hoTen || !hoTen.trim() || !soDienThoai || !soDienThoai.trim()) {
+      return res.status(400).json({ success: false, message: 'Họ tên và số điện thoại là bắt buộc' });
+    }
+
+    const cleanHoTen = hoTen.trim();
+    const cleanPhone = soDienThoai.trim();
+    const cleanEmail = email && email.trim() ? email.trim() : null;
+    const cleanDiaChi = diaChi && diaChi.trim() ? diaChi.trim() : null;
+
     const pool = await getPool();
 
     // Check trùng số điện thoại với người khác
-    if (soDienThoai) {
-      const checkPhone = await pool.request()
-        .input('MaHV', sql.Int, maHV)
-        .input('SoDienThoai', sql.VarChar(15), soDienThoai)
-        .query(`SELECT 1 FROM HoiVien WHERE SoDienThoai = @SoDienThoai AND MaHV <> @MaHV`);
+    const checkPhone = await pool.request()
+      .input('MaHV', sql.Int, maHV)
+      .input('SoDienThoai', sql.VarChar(15), cleanPhone)
+      .query(`SELECT 1 FROM HoiVien WHERE SoDienThoai = @SoDienThoai AND MaHV <> @MaHV`);
 
-      if (checkPhone.recordset.length > 0) {
-        return res.status(400).json({ success: false, message: 'Số điện thoại này đã được sử dụng bởi hội viên khác' });
+    if (checkPhone.recordset.length > 0) {
+      return res.status(400).json({ success: false, message: 'Số điện thoại này đã được sử dụng bởi hội viên khác' });
+    }
+
+    // Check trùng Email với người khác (nếu có nhập email)
+    if (cleanEmail) {
+      const checkEmail = await pool.request()
+        .input('MaHV', sql.Int, maHV)
+        .input('Email', sql.VarChar(100), cleanEmail)
+        .query(`SELECT 1 FROM HoiVien WHERE LOWER(Email) = LOWER(@Email) AND MaHV <> @MaHV`);
+
+      if (checkEmail.recordset.length > 0) {
+        return res.status(400).json({ success: false, message: 'Email này đã được sử dụng bởi hội viên khác' });
       }
     }
 
     await pool.request()
       .input('MaHV', sql.Int, maHV)
-      .input('HoTen', sql.NVarChar(100), hoTen)
+      .input('HoTen', sql.NVarChar(100), cleanHoTen)
       .input('NgaySinh', sql.Date, ngaySinh || null)
-      .input('GioiTinh', sql.NVarChar(10), gioiTinh || 'Nam')
-      .input('SoDienThoai', sql.VarChar(15), soDienThoai)
-      .input('Email', sql.VarChar(100), email || null)
-      .input('DiaChi', sql.NVarChar(255), diaChi || null)
+      .input('GioiTinh', sql.NVarChar(10), gioiTinh || null)
+      .input('SoDienThoai', sql.VarChar(15), cleanPhone)
+      .input('Email', sql.VarChar(100), cleanEmail)
+      .input('DiaChi', sql.NVarChar(255), cleanDiaChi)
       .query(`
         UPDATE HoiVien
-        SET HoTen = COALESCE(@HoTen, HoTen),
-            NgaySinh = COALESCE(@NgaySinh, NgaySinh),
+        SET HoTen = @HoTen,
+            NgaySinh = @NgaySinh,
             GioiTinh = COALESCE(@GioiTinh, GioiTinh),
-            SoDienThoai = COALESCE(@SoDienThoai, SoDienThoai),
-            Email = COALESCE(@Email, Email),
-            DiaChi = COALESCE(@DiaChi, DiaChi)
+            SoDienThoai = @SoDienThoai,
+            Email = @Email,
+            DiaChi = @DiaChi
         WHERE MaHV = @MaHV
       `);
 

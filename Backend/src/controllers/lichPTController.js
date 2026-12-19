@@ -135,20 +135,92 @@ const updateLichPT = async (req, res, next) => {
 
     const pool = await getPool();
 
+    // Lấy thông tin lịch hiện tại
+    const existingRes = await pool.request()
+      .input('MaLich', sql.Int, id)
+      .query(`
+        SELECT MaLich, MaHV, MaPT, NgayTap,
+               CONVERT(varchar(5), GioBatDau, 108) as GioBatDau,
+               CONVERT(varchar(5), GioKetThuc, 108) as GioKetThuc,
+               TrangThai
+        FROM LichPT
+        WHERE MaLich = @MaLich
+      `);
+
+    if (existingRes.recordset.length === 0) {
+      return res.status(404).json({ success: false, message: 'Không tìm thấy lịch tập PT' });
+    }
+
+    const current = existingRes.recordset[0];
+    const nextMaPT = maPT ? Number(maPT) : current.MaPT;
+    const nextNgayTap = ngayTap || current.NgayTap;
+    const nextGioBatDau = gioBatDau || current.GioBatDau;
+    const nextGioKetThuc = gioKetThuc || current.GioKetThuc;
+    const nextTrangThai = trangThai || current.TrangThai;
+
+    if (nextGioKetThuc <= nextGioBatDau) {
+      return res.status(400).json({ success: false, message: 'Giờ kết thúc phải lớn hơn giờ bắt đầu' });
+    }
+
+    // Nếu buổi tập không phải Đã hủy thì kiểm tra chống trùng lịch cho cả PT và Hội viên
+    if (nextTrangThai !== 'Đã hủy') {
+      const conflictPT = await pool.request()
+        .input('MaLich', sql.Int, id)
+        .input('MaPT', sql.Int, nextMaPT)
+        .input('NgayTap', sql.Date, nextNgayTap)
+        .input('GioBatDau', sql.VarChar(10), nextGioBatDau)
+        .input('GioKetThuc', sql.VarChar(10), nextGioKetThuc)
+        .query(`
+          SELECT 1
+          FROM LichPT
+          WHERE MaLich <> @MaLich
+            AND MaPT = @MaPT
+            AND NgayTap = @NgayTap
+            AND TrangThai <> N'Đã hủy'
+            AND CAST(@GioBatDau AS TIME) < GioKetThuc
+            AND CAST(@GioKetThuc AS TIME) > GioBatDau
+        `);
+
+      if (conflictPT.recordset.length > 0) {
+        return res.status(400).json({ success: false, message: 'Huấn luyện viên (PT) đã có lịch tập khác trong khung giờ này' });
+      }
+
+      const conflictHV = await pool.request()
+        .input('MaLich', sql.Int, id)
+        .input('MaHV', sql.Int, current.MaHV)
+        .input('NgayTap', sql.Date, nextNgayTap)
+        .input('GioBatDau', sql.VarChar(10), nextGioBatDau)
+        .input('GioKetThuc', sql.VarChar(10), nextGioKetThuc)
+        .query(`
+          SELECT 1
+          FROM LichPT
+          WHERE MaLich <> @MaLich
+            AND MaHV = @MaHV
+            AND NgayTap = @NgayTap
+            AND TrangThai <> N'Đã hủy'
+            AND CAST(@GioBatDau AS TIME) < GioKetThuc
+            AND CAST(@GioKetThuc AS TIME) > GioBatDau
+        `);
+
+      if (conflictHV.recordset.length > 0) {
+        return res.status(400).json({ success: false, message: 'Hội viên đã có lịch tập khác trong khung giờ này' });
+      }
+    }
+
     await pool.request()
       .input('MaLich', sql.Int, id)
-      .input('NgayTap', sql.Date, ngayTap)
-      .input('GioBatDau', sql.VarChar(10), gioBatDau)
-      .input('GioKetThuc', sql.VarChar(10), gioKetThuc)
-      .input('TrangThai', sql.NVarChar(30), trangThai)
-      .input('MaPT', sql.Int, maPT || null)
+      .input('NgayTap', sql.Date, nextNgayTap)
+      .input('GioBatDau', sql.VarChar(10), nextGioBatDau)
+      .input('GioKetThuc', sql.VarChar(10), nextGioKetThuc)
+      .input('TrangThai', sql.NVarChar(30), nextTrangThai)
+      .input('MaPT', sql.Int, nextMaPT)
       .query(`
         UPDATE LichPT
-        SET NgayTap = COALESCE(@NgayTap, NgayTap),
-            GioBatDau = COALESCE(@GioBatDau, GioBatDau),
-            GioKetThuc = COALESCE(@GioKetThuc, GioKetThuc),
-            TrangThai = COALESCE(@TrangThai, TrangThai),
-            MaPT = COALESCE(@MaPT, MaPT)
+        SET NgayTap = @NgayTap,
+            GioBatDau = CAST(@GioBatDau AS TIME),
+            GioKetThuc = CAST(@GioKetThuc AS TIME),
+            TrangThai = @TrangThai,
+            MaPT = @MaPT
         WHERE MaLich = @MaLich
       `);
 

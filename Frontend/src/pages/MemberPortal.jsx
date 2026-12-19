@@ -29,7 +29,7 @@ import lichPTService from '../services/lichPTService';
 import ptService from '../services/ptService';
 import Table from '../components/Table';
 import Modal from '../components/Modal';
-import { formatDate, formatDateTime, getWeekDays } from '../utils/dateUtils';
+import { formatDate, formatDateTime, getWeekDays, getTodayDateString, toDateInputString } from '../utils/dateUtils';
 
 export const MemberPortal = ({ activeTab, onSelectTab }) => {
   const [profile, setProfile] = useState(null);
@@ -54,14 +54,14 @@ export const MemberPortal = ({ activeTab, onSelectTab }) => {
 
   // Forms
   const [buyPackageForm, setBuyPackageForm] = useState({
-    ngayBatDau: new Date().toISOString().split('T')[0],
+    ngayBatDau: getTodayDateString(),
     tuDongThanhToan: true,
     phuongThuc: 'Chuyển khoản'
   });
 
   const [bookPTForm, setBookPTForm] = useState({
     maPT: '',
-    ngayTap: new Date().toISOString().split('T')[0],
+    ngayTap: getTodayDateString(),
     gioBatDau: '08:00',
     gioKetThuc: '09:00'
   });
@@ -231,16 +231,16 @@ export const MemberPortal = ({ activeTab, onSelectTab }) => {
     let totalSessions = 0;
 
     const daysWithCheckIn = weekInfo.days.map(d => {
-      // Tìm các lần checkin trong ngày d.dateString
+      // Tìm các lần checkin trong ngày d.dateString theo múi giờ local
       const matched = myCheckIns.filter(ci => {
         if (!ci.ThoiGianVao) return false;
-        const ciDate = ci.ThoiGianVao.split('T')[0];
+        const ciDate = toDateInputString(ci.ThoiGianVao);
         return ciDate === d.dateString;
       });
 
       if (matched.length > 0) {
         const lastCI = matched[0];
-        const minutes = lastCI.SoPhutTap || 0;
+        const minutes = matched.reduce((sum, item) => sum + (item.SoPhutTap || 0), 0);
         totalMinutes += minutes;
         totalSessions += matched.length;
 
@@ -363,7 +363,7 @@ export const MemberPortal = ({ activeTab, onSelectTab }) => {
           </div>
 
           {/* 2 BẢNG SONG SONG: THỐNG KÊ CHECK-IN TRONG TUẦN (BÊN TRÁI) VÀ LỊCH TẬP (BÊN PHẢI) */}
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(420px, 1fr))', gap: '24px' }}>
+          <div className="responsive-two-col">
             {/* BẢNG BÊN TRÁI: THỐNG KÊ CHECK-IN TRONG TUẦN */}
             <div className="card" style={{ marginBottom: 0 }}>
               <div className="card-header" style={{ marginBottom: '14px', flexWrap: 'wrap', gap: '8px' }}>
@@ -528,7 +528,9 @@ export const MemberPortal = ({ activeTab, onSelectTab }) => {
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: '20px' }}>
             {packages.map((gt) => {
               const activePkg = getActiveLargestPackage();
-              const isSmaller = activePkg && (Number(gt.Gia) < Number(activePkg.Gia) || Number(gt.ThoiHanThang) < Number(activePkg.ThoiHanThang));
+              const ownedPkg = myPackages.find(p => p.TrangThai === 'Đang hoạt động' && Number(p.MaGoi) === Number(gt.MaGoi));
+              const isOwned = Boolean(ownedPkg);
+              const isSmaller = !isOwned && activePkg && (Number(gt.Gia) < Number(activePkg.Gia) || Number(gt.ThoiHanThang) < Number(activePkg.ThoiHanThang));
 
               return (
                 <div 
@@ -538,13 +540,14 @@ export const MemberPortal = ({ activeTab, onSelectTab }) => {
                     display: 'flex', 
                     flexDirection: 'column', 
                     justifyContent: 'space-between', 
-                    borderTop: isSmaller ? '4px solid #cbd5e1' : '4px solid #2563eb',
+                    borderTop: isOwned ? '4px solid #10b981' : isSmaller ? '4px solid #cbd5e1' : '4px solid #2563eb', background: isOwned ? '#f0fdf4' : undefined,
                     opacity: isSmaller ? 0.75 : 1
                   }}
                 >
                   <div>
                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
                       <h4 style={{ fontSize: '1.15rem', fontWeight: 700, marginBottom: '6px' }}>{gt.TenGoi}</h4>
+                      {isOwned && <span style={{ background: '#d1fae5', color: '#047857', fontSize: '0.72rem', fontWeight: 700, padding: '3px 10px', borderRadius: '999px', whiteSpace: 'nowrap' }}>✓ Đã đăng ký</span>}
                     </div>
                     <div style={{ fontSize: '1.5rem', fontWeight: 800, color: '#2563eb', marginBottom: '12px' }}>
                       {formatCurrency(gt.Gia)}
@@ -558,12 +561,13 @@ export const MemberPortal = ({ activeTab, onSelectTab }) => {
                   </div>
 
                   <button 
-                    className={`btn ${isSmaller ? 'btn-secondary' : 'btn-primary'}`}
-                    style={{ width: '100%', marginTop: '16px' }}
+                    className={`btn ${isOwned || isSmaller ? 'btn-secondary' : 'btn-primary'}`}
+                    style={{ width: '100%', marginTop: '16px', ...(isOwned ? { background: '#d1fae5', color: '#047857', borderColor: '#a7f3d0', cursor: 'default' } : {}) }}
+                    disabled={isOwned}
                     onClick={() => handleSelectPackageToBuy(gt)}
                   >
-                    <Plus size={16} />
-                    <span>{isSmaller ? 'Không thể đăng ký' : 'Đăng Ký Gói Này'}</span>
+                    {isOwned ? <CheckCircle size={16} /> : <Plus size={16} />}
+                    <span>{isOwned ? 'Đang sử dụng' : isSmaller ? 'Không thể đăng ký' : 'Đăng Ký Gói Này'}</span>
                   </button>
                 </div>
               );
@@ -597,8 +601,12 @@ export const MemberPortal = ({ activeTab, onSelectTab }) => {
                 accessor: 'SoNgayConLai', 
                 render: r => {
                   if (r.TrangThai === 'Đã hủy') return <span style={{ color: '#94a3b8' }}>-</span>;
+                  if (r.TrangThai === 'Hết hạn') return <span className="badge badge-danger">Đã hết hạn</span>;
                   const d = r.SoNgayConLai;
+                  if (d === null || d === undefined) return '-';
                   if (d < 0) return <span className="badge badge-danger">Đã hết hạn</span>;
+                  if (d === 0) return <span className="badge badge-warning">Hết hạn hôm nay</span>;
+                  if (d <= 7) return <span className="badge badge-warning">Còn {d} ngày</span>;
                   return <span className="badge badge-success">Còn {d} ngày</span>;
                 }
               },
@@ -659,7 +667,7 @@ export const MemberPortal = ({ activeTab, onSelectTab }) => {
                 header: 'Trạng Thái', 
                 accessor: 'TrangThai', 
                 render: r => (
-                  <span className={`badge ${r.TrangThai === 'Đang thanh toán' || r.TrangThai === 'Đã thanh toán' ? 'badge-success' : 'badge-warning'}`}>
+                  <span className={`badge ${r.TrangThai === 'Đã thanh toán' ? 'badge-success' : r.TrangThai === 'Đã hủy' ? 'badge-danger' : 'badge-warning'}`}>
                     {r.TrangThai}
                   </span>
                 )

@@ -13,7 +13,7 @@ const verifyToken = (req, res, next) => {
 
   jwt.verify(token, JWT_SECRET, (err, decoded) => {
     if (err) {
-      return res.status(403).json({ success: false, message: 'Token không hợp lệ hoặc đã hết hạn' });
+      return res.status(401).json({ success: false, message: 'Token không hợp lệ hoặc đã hết hạn' });
     }
     req.user = decoded; // { maTK, tenDangNhap, vaiTro, maHV, hoTen }
     next();

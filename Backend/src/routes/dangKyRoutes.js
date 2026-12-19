@@ -6,10 +6,10 @@ const { verifyToken, requireAdmin } = require('../middlewares/authMiddleware');
 // Route cho hội viên
 router.get('/my-dang-ky', verifyToken, dangKyController.getMyDangKy);
 router.post('/member-register', verifyToken, (req, res, next) => {
-  // Gán maHV từ session nếu hội viên tự đăng ký
-  if (req.user && req.user.maHV) {
-    req.body.maHV = req.user.maHV;
+  if (!req.user || !req.user.maHV) {
+    return res.status(403).json({ success: false, message: 'Tài khoản của bạn chưa được liên kết với hồ sơ hội viên' });
   }
+  req.body.maHV = req.user.maHV;
   dangKyController.createDangKy(req, res, next);
 });
 

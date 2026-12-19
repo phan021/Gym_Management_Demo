@@ -2,5 +2,8 @@ IF DB_ID(N'QuanLyPhongGym') IS NULL
     EXEC(N'CREATE DATABASE QuanLyPhongGym');
 GO
 
+ALTER DATABASE QuanLyPhongGym SET AUTO_CLOSE OFF;
+GO
+
 USE QuanLyPhongGym;
 GO

@@ -7,9 +7,9 @@ go
 -- ĐĂNG KÝ GÓI TẬP + THANH TOÁN
 begin try
     begin transaction;
-    declare @MaHV int = 1;
-    declare @MaGoi int = 1;
-    declare @NgayBatDau date = '2027-01-10';
+    declare @MaHV int = 2;
+    declare @MaGoi int = 2;
+    declare @NgayBatDau date = cast(getdate() as date);
     declare @ThoiHanThang int;
     declare @NgayKetThuc date;
     declare @Gia decimal(18,2);
@@ -43,7 +43,13 @@ begin try
     from GoiTap
     where MaGoi = @MaGoi;
 
-    -- 4. TÍNH NGÀY KẾT THÚC
+    -- 4. HỦY GÓI ĐANG HOẠT ĐỘNG CŨ (NẾU CÓ) ĐỂ ĐẢM BẢO MỖI HỘI VIÊN CHỈ CÓ 1 GÓI HIỆU LỰC
+    update DangKy
+    set TrangThai = N'Đã hủy'
+    where MaHV = @MaHV
+      and TrangThai = N'Đang hoạt động';
+
+    -- 5. TÍNH NGÀY KẾT THÚC
     set @NgayKetThuc =
         dateadd(
             day,
@@ -51,7 +57,7 @@ begin try
             dateadd(month, @ThoiHanThang, @NgayBatDau)
         );
 
-    -- 5. THÊM ĐĂNG KÝ GÓI
+    -- 6. THÊM ĐĂNG KÝ GÓI
     insert into DangKy (
         MaHV,
         MaGoi,

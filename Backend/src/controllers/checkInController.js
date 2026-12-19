@@ -108,12 +108,27 @@ const updateCheckIn = async (req, res, next) => {
     const { id } = req.params;
     const { thoiGianVao, thoiGianRa } = req.body;
 
+    if (!thoiGianVao) {
+      return res.status(400).json({ success: false, message: 'Thời gian vào không được để trống' });
+    }
+
+    const vaoDate = new Date(thoiGianVao);
+    const raDate = thoiGianRa ? new Date(thoiGianRa) : null;
+
+    if (Number.isNaN(vaoDate.getTime()) || (raDate && Number.isNaN(raDate.getTime()))) {
+      return res.status(400).json({ success: false, message: 'Định dạng ngày giờ không hợp lệ' });
+    }
+
+    if (raDate && raDate < vaoDate) {
+      return res.status(400).json({ success: false, message: 'Thời gian ra phải lớn hơn hoặc bằng thời gian vào' });
+    }
+
     const pool = await getPool();
 
     await pool.request()
       .input('MaCheckIn', sql.Int, id)
-      .input('ThoiGianVao', sql.DateTime, thoiGianVao)
-      .input('ThoiGianRa', sql.DateTime, thoiGianRa || null)
+      .input('ThoiGianVao', sql.DateTime, vaoDate)
+      .input('ThoiGianRa', sql.DateTime, raDate)
       .query(`
         UPDATE CheckIn
         SET ThoiGianVao = @ThoiGianVao,

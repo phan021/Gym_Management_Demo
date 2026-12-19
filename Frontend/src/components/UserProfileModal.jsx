@@ -3,6 +3,7 @@ import { User, Lock, LogOut, CheckCircle, AlertCircle, Save, KeyRound } from 'lu
 import hoiVienService from '../services/hoiVienService';
 import authService from '../services/authService';
 import Modal from './Modal';
+import { toDateInputString } from '../utils/dateUtils';
 
 export const UserProfileModal = ({ isOpen, onClose, user, onLogout, onProfileUpdated }) => {
   const [activeTab, setActiveTab] = useState('info'); // 'info' | 'password'
@@ -40,7 +41,7 @@ export const UserProfileModal = ({ isOpen, onClose, user, onLogout, onProfileUpd
               hoTen: res.data.HoTen || '',
               soDienThoai: res.data.SoDienThoai || '',
               email: res.data.Email || '',
-              ngaySinh: res.data.NgaySinh ? res.data.NgaySinh.split('T')[0] : '',
+              ngaySinh: toDateInputString(res.data.NgaySinh),
               gioiTinh: res.data.GioiTinh || 'Nam',
               diaChi: res.data.DiaChi || ''
             });
@@ -205,81 +206,119 @@ export const UserProfileModal = ({ isOpen, onClose, user, onLogout, onProfileUpd
 
       {/* TAB 1: THAY ĐỔI THÔNG TIN NGƯỜI DÙNG */}
       {activeTab === 'info' && (
-        <form onSubmit={handleUpdateInfo}>
-          <div className="form-grid">
-            <div className="form-group">
-              <label className="form-label">Họ và tên *</label>
-              <input
-                type="text"
-                className="form-control"
-                required
-                value={infoForm.hoTen}
-                onChange={(e) => setInfoForm({ ...infoForm, hoTen: e.target.value })}
-              />
+        user?.vaiTro === 'HOIVIEN' ? (
+          <form onSubmit={handleUpdateInfo}>
+            <div className="form-grid">
+              <div className="form-group">
+                <label className="form-label">Họ và tên *</label>
+                <input
+                  type="text"
+                  className="form-control"
+                  required
+                  value={infoForm.hoTen}
+                  onChange={(e) => setInfoForm({ ...infoForm, hoTen: e.target.value })}
+                />
+              </div>
+
+              <div className="form-group">
+                <label className="form-label">Số điện thoại *</label>
+                <input
+                  type="tel"
+                  className="form-control"
+                  required
+                  value={infoForm.soDienThoai}
+                  onChange={(e) => setInfoForm({ ...infoForm, soDienThoai: e.target.value })}
+                />
+              </div>
+
+              <div className="form-group">
+                <label className="form-label">Email</label>
+                <input
+                  type="email"
+                  className="form-control"
+                  value={infoForm.email}
+                  onChange={(e) => setInfoForm({ ...infoForm, email: e.target.value })}
+                />
+              </div>
+
+              <div className="form-group">
+                <label className="form-label">Ngày sinh</label>
+                <input
+                  type="date"
+                  className="form-control"
+                  value={infoForm.ngaySinh}
+                  onChange={(e) => setInfoForm({ ...infoForm, ngaySinh: e.target.value })}
+                />
+              </div>
+
+              <div className="form-group">
+                <label className="form-label">Giới tính</label>
+                <select
+                  className="form-control"
+                  value={infoForm.gioiTinh}
+                  onChange={(e) => setInfoForm({ ...infoForm, gioiTinh: e.target.value })}
+                >
+                  <option value="Nam">Nam</option>
+                  <option value="Nữ">Nữ</option>
+                  <option value="Khác">Khác</option>
+                </select>
+              </div>
+
+              <div className="form-group">
+                <label className="form-label">Địa chỉ</label>
+                <input
+                  type="text"
+                  className="form-control"
+                  value={infoForm.diaChi}
+                  onChange={(e) => setInfoForm({ ...infoForm, diaChi: e.target.value })}
+                />
+              </div>
             </div>
 
-            <div className="form-group">
-              <label className="form-label">Số điện thoại *</label>
-              <input
-                type="tel"
-                className="form-control"
-                required
-                value={infoForm.soDienThoai}
-                onChange={(e) => setInfoForm({ ...infoForm, soDienThoai: e.target.value })}
-              />
+            <div style={{ marginTop: '16px', textAlign: 'right' }}>
+              <button type="submit" className="btn btn-primary" disabled={loading}>
+                <Save size={16} />
+                <span>{loading ? 'Đang lưu...' : 'Lưu Thay Đổi Thông Tin'}</span>
+              </button>
             </div>
-
-            <div className="form-group">
-              <label className="form-label">Email</label>
-              <input
-                type="email"
-                className="form-control"
-                value={infoForm.email}
-                onChange={(e) => setInfoForm({ ...infoForm, email: e.target.value })}
-              />
+          </form>
+        ) : (
+          <div style={{ background: '#f8fafc', padding: '20px', borderRadius: '10px', border: '1px solid #e2e8f0' }}>
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '16px', fontSize: '0.92rem' }}>
+              <div>
+                <div style={{ color: '#64748b', fontSize: '0.8rem', marginBottom: '4px' }}>Tên đăng nhập</div>
+                <div style={{ fontWeight: 700 }}>{user?.tenDangNhap}</div>
+              </div>
+              <div>
+                <div style={{ color: '#64748b', fontSize: '0.8rem', marginBottom: '4px' }}>Vai trò hệ thống</div>
+                <span className="badge badge-info">
+                  {user?.vaiTro === 'ADMIN' ? 'Quản trị viên (ADMIN)' : 'Nhân viên (NHANVIEN)'}
+                </span>
+              </div>
+              <div>
+                <div style={{ color: '#64748b', fontSize: '0.8rem', marginBottom: '4px' }}>Tên hiển thị</div>
+                <div style={{ fontWeight: 600 }}>{user?.hoTen || user?.tenDangNhap}</div>
+              </div>
+              <div>
+                <div style={{ color: '#64748b', fontSize: '0.8rem', marginBottom: '4px' }}>Trạng thái</div>
+                <span className="badge badge-success">Đang hoạt động</span>
+              </div>
             </div>
-
-            <div className="form-group">
-              <label className="form-label">Ngày sinh</label>
-              <input
-                type="date"
-                className="form-control"
-                value={infoForm.ngaySinh}
-                onChange={(e) => setInfoForm({ ...infoForm, ngaySinh: e.target.value })}
-              />
-            </div>
-
-            <div className="form-group">
-              <label className="form-label">Giới tính</label>
-              <select
-                className="form-control"
-                value={infoForm.gioiTinh}
-                onChange={(e) => setInfoForm({ ...infoForm, gioiTinh: e.target.value })}
+            <div style={{ marginTop: '18px', paddingTop: '14px', borderTop: '1px solid #e2e8f0', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+              <span style={{ fontSize: '0.83rem', color: '#64748b' }}>
+                Tài khoản quản trị có thể đổi mật khẩu ở tab bên cạnh.
+              </span>
+              <button
+                type="button"
+                className="btn btn-primary btn-sm"
+                onClick={() => { setActiveTab('password'); setError(''); setSuccess(''); }}
               >
-                <option value="Nam">Nam</option>
-                <option value="Nữ">Nữ</option>
-                <option value="Khác">Khác</option>
-              </select>
-            </div>
-
-            <div className="form-group">
-              <label className="form-label">Địa chỉ</label>
-              <input
-                type="text"
-                className="form-control"
-                value={infoForm.diaChi}
-                onChange={(e) => setInfoForm({ ...infoForm, diaChi: e.target.value })}
-              />
+                <KeyRound size={15} />
+                <span>Đổi Mật Khẩu</span>
+              </button>
             </div>
           </div>
-
-          <div style={{ marginTop: '16px', textAlign: 'right' }}>
-            <button type="submit" className="btn btn-primary" disabled={loading}>
-              <Save size={16} />
-              <span>{loading ? 'Đang lưu...' : 'Lưu Thay Đổi Thông Tin'}</span>
-            </button>
-          </div>
-        </form>
+        )
       )}
 
       {/* TAB 2: CẬP NHẬT MẬT KHẨU MỚI */}

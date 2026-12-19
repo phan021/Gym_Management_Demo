@@ -5,6 +5,14 @@ const getTongQuan = async (req, res, next) => {
   try {
     const pool = await getPool();
 
+    // Tự động đồng bộ trạng thái gói đã quá hạn
+    await pool.request().query(`
+      UPDATE DangKy
+      SET TrangThai = N'Hết hạn'
+      WHERE TrangThai = N'Đang hoạt động'
+        AND NgayKetThuc < CAST(GETDATE() AS DATE)
+    `);
+
     // 1. Thống kê số lượng
     const counts = await pool.request().query(`
       SELECT 

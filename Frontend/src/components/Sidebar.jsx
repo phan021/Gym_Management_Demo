@@ -11,22 +11,41 @@ import {
   LayoutDashboard,
   History,
   FileCheck,
-  ChevronRight
+  ChevronRight,
+  X
 } from 'lucide-react';
 
-export const Sidebar = ({ user, activeTab, onSelectTab, onOpenUserProfileModal }) => {
+export const Sidebar = ({ user, activeTab, onSelectTab, onOpenUserProfileModal, isOpen = false, onClose }) => {
   const isAdmin = user?.vaiTro === 'ADMIN' || user?.vaiTro === 'NHANVIEN';
 
   return (
-    <aside className="sidebar">
+    <>
+      {isOpen && (
+        <div
+          className="sidebar-backdrop"
+          onClick={onClose}
+          aria-hidden="true"
+        />
+      )}
+      <aside className={`sidebar ${isOpen ? 'sidebar-open' : ''}`}>
       <div className="sidebar-header">
-        <div className="sidebar-logo">
-          <Dumbbell size={22} />
+        <div style={{ display: 'flex', alignItems: 'center', gap: '12px', flex: 1, minWidth: 0 }}>
+          <div className="sidebar-logo">
+            <Dumbbell size={22} />
+          </div>
+          <div>
+            <div className="sidebar-title">GYM MASTER</div>
+            <div style={{ fontSize: '0.72rem', color: '#64748b' }}>Hệ Thống Quản Lý</div>
+          </div>
         </div>
-        <div>
-          <div className="sidebar-title">GYM MASTER</div>
-          <div style={{ fontSize: '0.72rem', color: '#64748b' }}>Hệ Thống Quản Lý</div>
-        </div>
+        <button
+          type="button"
+          className="sidebar-close-btn"
+          onClick={onClose}
+          aria-label="Đóng menu"
+        >
+          <X size={20} />
+        </button>
       </div>
 
       <nav className="sidebar-nav">
@@ -246,7 +265,9 @@ export const Sidebar = ({ user, activeTab, onSelectTab, onOpenUserProfileModal }
               lineHeight: '1'
             }}>
               {isAdmin ? (
-                <span style={{ color: '#38bdf8', fontWeight: 600 }}>Quản trị viên</span>
+                <span style={{ color: '#38bdf8', fontWeight: 600 }}>
+                  {user?.vaiTro === 'ADMIN' ? 'Quản trị viên' : 'Nhân viên'}
+                </span>
               ) : (
                 <>
                   <span>Tài khoản:</span>
@@ -272,6 +293,7 @@ export const Sidebar = ({ user, activeTab, onSelectTab, onOpenUserProfileModal }
         </button>
       </div>
     </aside>
+    </>
   );
 };
 

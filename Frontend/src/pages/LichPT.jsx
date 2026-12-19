@@ -16,7 +16,7 @@ import hoiVienService from '../services/hoiVienService';
 import ptService from '../services/ptService';
 import Table from '../components/Table';
 import Modal from '../components/Modal';
-import { formatDate } from '../utils/dateUtils';
+import { formatDate, getTodayDateString, toDateInputString } from '../utils/dateUtils';
 
 export const LichPT = () => {
   const [lichPTs, setLichPTs] = useState([]);
@@ -36,7 +36,7 @@ export const LichPT = () => {
   const initialFormData = {
     maHV: '',
     maPT: '',
-    ngayTap: new Date().toISOString().split('T')[0],
+    ngayTap: getTodayDateString(),
     gioBatDau: '08:00',
     gioKetThuc: '09:00'
   };
@@ -90,7 +90,7 @@ export const LichPT = () => {
     setSelectedLich(lich);
     setEditFormData({
       trangThai: lich.TrangThai,
-      ngayTap: lich.NgayTap ? lich.NgayTap.split('T')[0] : '',
+      ngayTap: toDateInputString(lich.NgayTap),
       gioBatDau: lich.GioBatDau || '',
       gioKetThuc: lich.GioKetThuc || '',
       maPT: lich.MaPT
@@ -465,7 +465,7 @@ export const LichPT = () => {
         )}
       >
         <p style={{ color: '#475569' }}>
-          Bạn có chắc chắn muốn xóa lịch tập của hội viên <b>{selectedLich?.TenHoiVien}</b> và HLV <b>{selectedLich?.TenPT}</b> vào ngày <b>{selectedLich?.NgayTap?.split('T')[0]}</b> này không?
+          Bạn có chắc chắn muốn xóa lịch tập của hội viên <b>{selectedLich?.TenHoiVien}</b> và HLV <b>{selectedLich?.TenPT}</b> vào ngày <b>{formatDate(selectedLich?.NgayTap)}</b> này không?
         </p>
       </Modal>
     </div>
