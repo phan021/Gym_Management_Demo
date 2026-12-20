@@ -12,6 +12,15 @@ export const getTodayDateString = () => {
   return `${y}-${m}-${d}`;
 };
 
+export const isPastDateTime = (dateStr, timeStr = '00:00') => {
+  if (!dateStr || !/^\d{4}-\d{2}-\d{2}$/.test(dateStr.trim())) return false;
+  const [year, month, day] = dateStr.trim().split('-').map(Number);
+  const [hour = 0, minute = 0] = String(timeStr || '00:00').split(':').map(Number);
+  const target = new Date(year, month - 1, day, hour, minute, 0, 0);
+  if (Number.isNaN(target.getTime())) return false;
+  return target < new Date();
+};
+
 export const toDateInputString = (dateStr) => {
   if (!dateStr) return '';
   if (typeof dateStr === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(dateStr)) {

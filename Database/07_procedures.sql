@@ -203,6 +203,16 @@ begin
         );
         return;
     end;
+    -- Kiểm tra không cho đặt lịch trong quá khứ
+    if dateadd(second, datediff(second, cast('00:00:00' as time), @GioBatDau), cast(@NgayTap as datetime)) < getdate()
+    begin
+        raiserror(
+            N'Không thể đặt lịch tập trong quá khứ.',
+            16,
+            1
+        );
+        return;
+    end;
     -- Kiểm tra PT bị trùng khoảng thời gian
     if exists (
         select 1

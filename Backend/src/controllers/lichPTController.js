@@ -1,5 +1,69 @@
 const { getPool, sql } = require('../config/database');
 
+// Chuẩn hóa ngày về dạng YYYY-MM-DD
+const normalizeDateString = (value) => {
+  if (!value) return null;
+  if (typeof value === 'string') {
+    const match = value.trim().match(/^(\d{4})-(\d{2})-(\d{2})/);
+    if (match) return `${match[1]}-${match[2]}-${match[3]}`;
+  }
+  const d = new Date(value);
+  if (Number.isNaN(d.getTime())) return null;
+  const year = d.getFullYear();
+  const month = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${year}-${month}-${day}`;
+};
+
+// Kiểm tra ngày giờ tập hợp lệ và không nằm trong quá khứ
+const validateScheduleTime = (ngayTap, gioBatDau, gioKetThuc, { checkNotInPast = true } = {}) => {
+  const dateStr = normalizeDateString(ngayTap);
+  if (!dateStr) {
+    return 'Ngày tập không hợp lệ (định dạng YYYY-MM-DD)';
+  }
+
+  const [year, month, day] = dateStr.split('-').map(Number);
+  const parsedDate = new Date(year, month - 1, day);
+  if (
+    parsedDate.getFullYear() !== year ||
+    parsedDate.getMonth() !== month - 1 ||
+    parsedDate.getDate() !== day
+  ) {
+    return 'Ngày tập không tồn tại';
+  }
+
+  const timeRegex = /^([01]\d|2[0-3]):([0-5]\d)(?::([0-5]\d))?$/;
+  const startMatch = String(gioBatDau || '').trim().match(timeRegex);
+  const endMatch = String(gioKetThuc || '').trim().match(timeRegex);
+  if (!startMatch || !endMatch) {
+    return 'Giờ tập không hợp lệ (định dạng HH:mm)';
+  }
+
+  const startTotalSec = Number(startMatch[1]) * 3600 + Number(startMatch[2]) * 60 + Number(startMatch[3] || 0);
+  const endTotalSec = Number(endMatch[1]) * 3600 + Number(endMatch[2]) * 60 + Number(endMatch[3] || 0);
+
+  if (endTotalSec <= startTotalSec) {
+    return 'Giờ kết thúc phải lớn hơn giờ bắt đầu';
+  }
+
+  if (checkNotInPast) {
+    const startDateTime = new Date(
+      year,
+      month - 1,
+      day,
+      Number(startMatch[1]),
+      Number(startMatch[2]),
+      Number(startMatch[3] || 0),
+      0
+    );
+    if (startDateTime < new Date()) {
+      return 'Không thể đặt lịch tập trong quá khứ. Vui lòng chọn ngày giờ từ hiện tại trở đi.';
+    }
+  }
+
+  return null;
+};
+
 // Lấy danh sách lịch tập PT
 const getAllLichPT = async (req, res, next) => {
   try {
@@ -108,6 +172,11 @@ const createLichPT = async (req, res, next) => {
       return res.status(400).json({ success: false, message: 'Vui lòng điền đầy đủ thông tin đặt lịch' });
     }
 
+    const timeError = validateScheduleTime(ngayTap, gioBatDau, gioKetThuc);
+    if (timeError) {
+      return res.status(400).json({ success: false, message: timeError });
+    }
+
     const pool = await getPool();
     const result = await pool.request()
       .input('MaHV', sql.Int, maHV)
@@ -158,8 +227,17 @@ const updateLichPT = async (req, res, next) => {
     const nextGioKetThuc = gioKetThuc || current.GioKetThuc;
     const nextTrangThai = trangThai || current.TrangThai;
 
-    if (nextGioKetThuc <= nextGioBatDau) {
-      return res.status(400).json({ success: false, message: 'Giờ kết thúc phải lớn hơn giờ bắt đầu' });
+    const currentDateStr = normalizeDateString(current.NgayTap);
+    const nextDateStr = normalizeDateString(nextNgayTap);
+    const isTimeChanged =
+      nextDateStr !== currentDateStr ||
+      String(nextGioBatDau).slice(0, 5) !== String(current.GioBatDau).slice(0, 5);
+
+    const timeError = validateScheduleTime(nextNgayTap, nextGioBatDau, nextGioKetThuc, {
+      checkNotInPast: isTimeChanged && nextTrangThai === 'Đã đặt'
+    });
+    if (timeError) {
+      return res.status(400).json({ success: false, message: timeError });
     }
 
     // Nếu buổi tập không phải Đã hủy thì kiểm tra chống trùng lịch cho cả PT và Hội viên
@@ -294,6 +372,11 @@ const memberBookLichPT = async (req, res, next) => {
 
     if (!maPT || !ngayTap || !gioBatDau || !gioKetThuc) {
       return res.status(400).json({ success: false, message: 'Vui lòng điền đầy đủ ngày giờ và chọn PT' });
+    }
+
+    const timeError = validateScheduleTime(ngayTap, gioBatDau, gioKetThuc);
+    if (timeError) {
+      return res.status(400).json({ success: false, message: timeError });
     }
 
     const pool = await getPool();

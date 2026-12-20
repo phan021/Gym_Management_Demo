@@ -29,7 +29,7 @@ import lichPTService from '../services/lichPTService';
 import ptService from '../services/ptService';
 import Table from '../components/Table';
 import Modal from '../components/Modal';
-import { formatDate, formatDateTime, getWeekDays, getTodayDateString, toDateInputString } from '../utils/dateUtils';
+import { formatDate, formatDateTime, getWeekDays, getTodayDateString, toDateInputString, isPastDateTime } from '../utils/dateUtils';
 
 export const MemberPortal = ({ activeTab, onSelectTab }) => {
   const [profile, setProfile] = useState(null);
@@ -193,6 +193,14 @@ export const MemberPortal = ({ activeTab, onSelectTab }) => {
     e.preventDefault();
     try {
       setError('');
+      if (bookPTForm.gioKetThuc <= bookPTForm.gioBatDau) {
+        setError('Giờ kết thúc phải lớn hơn giờ bắt đầu.');
+        return;
+      }
+      if (isPastDateTime(bookPTForm.ngayTap, bookPTForm.gioBatDau)) {
+        setError('Không thể đặt lịch tập trong quá khứ. Vui lòng chọn ngày giờ từ hiện tại trở đi.');
+        return;
+      }
       const res = await lichPTService.memberBook(bookPTForm);
       if (res.success) {
         setSuccessMsg(res.message || 'Đặt lịch PT thành công!');
@@ -867,6 +875,7 @@ export const MemberPortal = ({ activeTab, onSelectTab }) => {
               type="date"
               className="form-control"
               required
+              min={getTodayDateString()}
               value={bookPTForm.ngayTap}
               onChange={(e) => setBookPTForm({ ...bookPTForm, ngayTap: e.target.value })}
             />

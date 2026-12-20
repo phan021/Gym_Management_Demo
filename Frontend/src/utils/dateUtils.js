@@ -7,6 +7,16 @@ export const getTodayDateString = () => {
   return `${year}-${month}-${day}`;
 };
 
+// Kiểm tra ngày giờ (YYYY-MM-DD, HH:mm) có nằm trong quá khứ không
+export const isPastDateTime = (dateStr, timeStr = '00:00') => {
+  if (!dateStr || !/^\d{4}-\d{2}-\d{2}$/.test(dateStr)) return false;
+  const [year, month, day] = dateStr.split('-').map(Number);
+  const [hour = 0, minute = 0] = String(timeStr || '00:00').split(':').map(Number);
+  const target = new Date(year, month - 1, day, hour, minute, 0, 0);
+  if (Number.isNaN(target.getTime())) return false;
+  return target < new Date();
+};
+
 // Chuyển chuỗi ngày/giờ sang YYYY-MM-DD theo múi giờ local
 export const toDateInputString = (dateStr) => {
   if (!dateStr) return '';

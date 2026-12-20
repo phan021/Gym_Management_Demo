@@ -13,7 +13,7 @@ import {
 import { Ionicons } from '@expo/vector-icons';
 import theme from '../../theme/platformTheme';
 import gymApi from '../../services/api';
-import { formatDate, getTodayDateString } from '../../utils/formatUtils';
+import { formatDate, getTodayDateString, isPastDateTime } from '../../utils/formatUtils';
 import {
   StatusBadge,
   BottomSheetModal,
@@ -73,6 +73,17 @@ export const MemberPTScreen = () => {
   const handleBookSubmit = async () => {
     if (!form.maPT || !form.ngayTap) {
       Alert.alert('Thiếu thông tin', 'Vui lòng chọn Huấn luyện viên và ngày tập.');
+      return;
+    }
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(form.ngayTap.trim())) {
+      Alert.alert('Ngày không hợp lệ', 'Vui lòng nhập ngày theo định dạng YYYY-MM-DD.');
+      return;
+    }
+    if (isPastDateTime(form.ngayTap, form.gioBatDau)) {
+      Alert.alert(
+        'Thời gian không hợp lệ',
+        'Không thể đặt lịch tập trong quá khứ. Vui lòng chọn ngày giờ từ hiện tại trở đi.'
+      );
       return;
     }
     setSubmitting(true);

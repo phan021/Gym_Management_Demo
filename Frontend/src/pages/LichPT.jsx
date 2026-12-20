@@ -16,7 +16,7 @@ import hoiVienService from '../services/hoiVienService';
 import ptService from '../services/ptService';
 import Table from '../components/Table';
 import Modal from '../components/Modal';
-import { formatDate, getTodayDateString, toDateInputString } from '../utils/dateUtils';
+import { formatDate, getTodayDateString, toDateInputString, isPastDateTime } from '../utils/dateUtils';
 
 export const LichPT = () => {
   const [lichPTs, setLichPTs] = useState([]);
@@ -107,6 +107,14 @@ export const LichPT = () => {
     e.preventDefault();
     try {
       setError('');
+      if (formData.gioKetThuc <= formData.gioBatDau) {
+        setError('Giờ kết thúc phải lớn hơn giờ bắt đầu.');
+        return;
+      }
+      if (isPastDateTime(formData.ngayTap, formData.gioBatDau)) {
+        setError('Không thể đặt lịch tập trong quá khứ. Vui lòng chọn ngày giờ từ hiện tại trở đi.');
+        return;
+      }
       const res = await lichPTService.create(formData);
       if (res.success) {
         setSuccessMsg(res.message || 'Đặt lịch PT thành công!');
@@ -124,6 +132,17 @@ export const LichPT = () => {
     e.preventDefault();
     try {
       setError('');
+      if (editFormData.gioKetThuc <= editFormData.gioBatDau) {
+        setError('Giờ kết thúc phải lớn hơn giờ bắt đầu.');
+        return;
+      }
+      const isTimeChanged =
+        editFormData.ngayTap !== toDateInputString(selectedLich?.NgayTap) ||
+        editFormData.gioBatDau !== (selectedLich?.GioBatDau || '');
+      if (isTimeChanged && editFormData.trangThai === 'Đã đặt' && isPastDateTime(editFormData.ngayTap, editFormData.gioBatDau)) {
+        setError('Không thể dời lịch tập về thời gian trong quá khứ.');
+        return;
+      }
       const res = await lichPTService.update(selectedLich.MaLich, editFormData);
       if (res.success) {
         setSuccessMsg('Cập nhật lịch tập PT thành công!');
@@ -342,6 +361,7 @@ export const LichPT = () => {
               type="date"
               className="form-control"
               required
+              min={getTodayDateString()}
               value={formData.ngayTap}
               onChange={(e) => setFormData({ ...formData, ngayTap: e.target.value })}
             />
